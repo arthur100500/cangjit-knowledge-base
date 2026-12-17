@@ -1,5 +1,13 @@
 [
   {
+    "id": "jit-function-metadata-guide",
+    "title": "Simplify the metadata guide and Atlas",
+    "status": "done",
+    "description": "Explains function metadata and TypeInfo in plain language. The Atlas starts with two runtime questions and keeps byte layouts in expandable records.",
+    "source": "ai-docs/jit-metadata-builder-methods.md",
+    "dependsOn": []
+  },
+  {
     "id": "jit-binary-utils",
     "title": "Extract binary encoding primitives for JIT metadata",
     "status": "done",

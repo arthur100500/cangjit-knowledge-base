@@ -83,25 +83,31 @@
     return details;
   }
 
+  function renderRecordDetails(record) {
+    const details = node('details', undefined, 'record-details');
+    const model = node('pre');
+    model.append(node('code', record.model));
+    details.append(node('summary', 'Runtime lookup and byte layout'),
+      node('p', record.why),
+      node('h4', 'Runtime lookup'), flow(record.runtime),
+      node('h4', 'Byte layout'), ...makeLayout(record.encoding),
+      node('h4', 'C-like model'), model);
+    if (record.notes.length) {
+      const notes = node('ul');
+      for (const note of record.notes) notes.append(node('li', note));
+      details.append(notes);
+    }
+    details.append(sourceLinks(record.sources));
+    return details;
+  }
+
   function renderRecord(record) {
     const article = node('article', undefined, 'record');
     article.id = record.id;
     const title = node('h3', record.title);
     title.id = `${record.id}-title`;
     article.setAttribute('aria-labelledby', title.id);
-    const model = node('pre');
-    model.append(node('code', record.model));
-    article.append(node('span', record.status, 'badge'), title, node('p', record.what),
-      node('h4', 'Why it exists'), node('p', record.why),
-      node('h4', 'C-like model'), model,
-      node('h4', 'Runtime path'), flow(record.runtime),
-      node('h4', 'Serialization map'), ...makeLayout(record.encoding));
-    if (record.notes.length) {
-      const notes = node('ul');
-      for (const note of record.notes) notes.append(node('li', note));
-      article.append(notes);
-    }
-    article.append(sourceLinks(record.sources));
+    article.append(node('span', record.status, 'badge'), title, node('p', record.what), renderRecordDetails(record));
     return article;
   }
 
@@ -212,7 +218,7 @@
       $('bitmap-control').hidden = example.id !== 'gc';
       const { bytes, fields } = example.build({ growth: $('growth').checked, wide: $('wide-bitmap').checked });
       $('example-summary').textContent = `${example.summary} (${bytes.length} bytes shown.)`;
-      const reference = node('a', 'Read the serialization reference →');
+      const reference = node('a', 'Read about this record →');
       reference.href = `#${example.record}`;
       $('example-reference').replaceChildren(reference);
       const cells = renderBytes(bytes);

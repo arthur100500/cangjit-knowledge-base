@@ -22,7 +22,7 @@ This distinction resolves the apparent interval question: there is no general "m
 
 ## Important JIT distinction
 
-The AsmJit JIT in `cangjit/src/JIT` is separate from the native LLVM code-generation pipeline. Its `SafepointRecorder` records stack-map metadata after selected operations, and `JitMetadataBuilder` serializes it. Its code paths inspected here do not implement LLVM's `PlaceSafepoints` pass or its TLS poll checks. Therefore these native-code synchronization findings explain native Cangjie code; they do **not** establish that the AsmJit JIT inserts cooperative polls or guarantees its recorded PCs are the runtime's inspection PCs. That integration remains unverified/absent in the inspected JIT source.
+The AsmJit JIT does not run LLVM's `PlaceSafepoints` pass. Its `SafepointRecorder` records stack maps at selected code positions, and `FunctionMetadata::Serialize` encodes them. A stack map describes a position; it does not insert a poll or make a thread stop there. The native synchronization mechanism above is not evidence that the JIT implements the same protocol.
 
 ## Sources inspected
 
@@ -31,4 +31,4 @@ The AsmJit JIT in `cangjit/src/JIT` is separate from the native LLVM code-genera
 - `cangjie_runtime/runtime/src/Mutator/MutatorManager.cpp::TransitionAllMutatorsToGCPhase`, `Mutator.cpp::HandleSuspensionRequest`, `Mutator.h::SetSafepointActive`.
 - `cangjie_runtime/runtime/src/arch/x86_64_linux/HandleSafepointStub.S` and `MutatorManager.cpp::HandleSafepoint`.
 - `cangjie_runtime/runtime/src/StackMap/StackMapTable.h::GetIdxSet` and `CompressedStackMap.h`.
-- `cangjit/src/JIT/X86_64/Compilers/Context/SafepointRecorder.cpp` and `cangjit/src/JIT/Runtime/JitMetadataBuilder.cpp` for the JIT contrast.
+- `cangjit/src/JIT/X86_64/RuntimeMetadata/SafepointRecorder.cpp` and `FunctionMetadata.cpp` for the JIT contrast.

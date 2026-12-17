@@ -24,6 +24,6 @@ For `N` allocator slots, the JIT reserves `F = align_up(8*(N+1), 16)` bytes belo
 
 Incoming stack argument `i` is at `rbp + 16 + 8*i`. `StackFrameUtils::GetIncomingArgumentOffset` shares the signed-displacement check among compiled parameters, hidden TypeInfo parameters, and resolver-stub stack roots.
 
-The frame pointer chain and saved return addresses permit stack walking; safepoint-specific stack maps identify roots and saved-register details, not a fixed per-frame object layout. See [generated-code metadata](abi-code-metadata.md), [stack growth](abi-stack-growth.md), and [exceptions](abi-exceptions.md). Resolver and transition stubs have their own layouts; native code generation and other architectures must be checked separately.
+The frame pointer chain and saved return addresses permit stack walking. The [function descriptor](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-docs/jit-metadata-builder-methods.md) provides frame details and a separate map of live roots at each safepoint. Resolver and transition stubs have different layouts.
 
-Sources (paths relative to sibling repositories): `cangjit/src/JIT/X86_64/Compilers/Function/CompileFunction.cpp` (`MakePrologue`, `MakeEpilogue`, `CompileToAddress`); `cangjit/src/JIT/X86_64/Utils/StackFrameUtils.cpp` (`GetFrameSize`, `GetSlotOffset`); `cangjie_runtime/runtime/src/Common/StackType.h` (`MachineFrame`, `FrameInfo::GetFuncStartPC`).
+Sources (paths relative to sibling repositories): `cangjit/src/JIT/X86_64/Codegen/Function/CompileFunction.cpp` (`MakePrologue`, `MakeEpilogue`); `StackFrameUtils::GetFrameSize`, `StackFrameUtils::GetSlotOffset`; `cangjie_runtime/runtime/src/Common/StackType.h` (`MachineFrame`, `FrameInfo::GetFuncStartPC`).

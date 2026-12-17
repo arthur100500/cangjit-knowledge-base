@@ -16,7 +16,7 @@
   <div class="shell">
     <aside class="sidebar" aria-label="Reference navigation">
       <a class="brand" href="#top">CJ<span>/</span>JIT <small>Knowledge base</small></a>
-      <label class="search" for="search">Find a record<input id="search" type="search" placeholder="GC, rel32, TypeInfo…"></label>
+      <label class="search" for="search">Find a record<input id="search" type="search" placeholder="stack map, TypeInfo…"></label>
       <p class="muted search-status" id="search-status" role="status" hidden></p>
       <details id="record-index" open>
         <summary>Record index</summary>
@@ -25,22 +25,32 @@
     </aside>
     <main id="content">
       <header class="hero" id="top">
-        <p class="eyebrow">Standalone backend / Linux x86-64</p>
+        <p class="eyebrow">Standalone JIT · Linux x86-64</p>
         <h1>Metadata Atlas</h1>
-        <p class="intro">Follow a machine PC to its stack map, or an object pointer to its <code>TypeInfo</code>. Then read the exact bytes that make each lookup possible.</p>
+        <p class="intro">Metadata tells the runtime where to find live references and how to interpret the objects they point to. Start with one of those two questions.</p>
         <div class="routes">
-          <a href="#functions"><small>01 / EXECUTABLE IMAGE</small><strong>Find the object</strong><span>PC → function descriptor → live root slot</span></a>
-          <a href="#types"><small>02 / NATIVE TYPE IMAGE</small><strong>Describe the object</strong><span>Object header → TypeInfo → reference fields and dispatch</span></a>
+          <a href="#functions"><strong>Where is the reference?</strong><span>Start with a code address. A stack map identifies which stack slots and registers hold live references.</span></a>
+          <a href="#types"><strong>What does the object contain?</strong><span>Start with the object's header. Its <code>TypeInfo</code> describes the type and how to find its reference fields.</span></a>
         </div>
-        <p class="scope">This atlas documents <code>cangjie-jit-standalone</code>. Active records, conditional payloads, and serializer-only formats are marked separately. C-like models show meaning; the wire maps give encoded sizes and offsets. Reader references point to the sibling runtime source, not a particular installed SDK binary.</p>
+        <p class="muted">This atlas covers <code>cangjie-jit-standalone</code>. Record labels distinguish data used today from formats the serializer can write but the backend does not currently use.</p>
+        <a href="#lab">Skip to the interactive byte lab</a>
       </header>
       <noscript><p class="panel">JavaScript is required for the local record index and byte inspector. The record data is in <code>function-records.js</code> and <code>type-records.js</code>.</p></noscript>
+      <section id="functions" aria-labelledby="functions-title">
+        <h2 id="functions-title">Function metadata</h2>
+        <p>Four bytes before the function entry point to its descriptor. The descriptor leads to the <a href="#stack-map-rows">stack map</a>, where the runtime looks up the exact code offset to find live references. The descriptor also supports stack walking, traces, and exception handling.</p>
+        <div id="function-records"></div>
+      </section>
+      <section id="types" aria-labelledby="types-title">
+        <h2 id="types-title">Type and module metadata</h2>
+        <p>A <a href="#type-info">type record</a> describes the object's layout and methods. Its <a href="#gc-layout-word">GC layout</a> tells the collector which parts of an object to read as references. Module metadata groups types and related records for publication.</p>
+        <div id="type-records"></div>
+      </section>
       <section id="lab" aria-labelledby="lab-title">
-        <p class="eyebrow">Interactive / Select a field</p>
         <h2 id="lab-title">Byte lab</h2>
-        <p>These are small, deterministic specimens, not a process memory dump. Pick a field to highlight its position in the byte stream and see its bits.</p>
+        <p>Pick an example, then a field to see which bytes and bits store it. These are sample records, not a live memory dump.</p>
         <div class="panel lab">
-          <label for="example">Specimen</label>
+          <label for="example">Example</label>
           <select id="example"></select>
           <label class="toggle" id="growth-control" hidden><input type="checkbox" id="growth"> Stack-growth columns</label>
           <label class="toggle" id="bitmap-control" hidden><input type="checkbox" id="wide-bitmap"> Include reference bit 63</label>
@@ -56,18 +66,6 @@
             </div>
           </div>
         </div>
-      </section>
-      <section id="functions" aria-labelledby="functions-title">
-        <p class="eyebrow">01 / Executable image</p>
-        <h2 id="functions-title">Function metadata</h2>
-        <p>A descriptor beside the machine code describes stack walking, garbage collection, stack relocation, exceptions, and trace information.</p>
-        <div id="function-records"></div>
-      </section>
-      <section id="types" aria-labelledby="types-title">
-        <p class="eyebrow">02 / Native type image</p>
-        <h2 id="types-title">Type and module metadata</h2>
-        <p>Separate writable records describe object payloads, type identity, dispatch, and optional reflection and package data.</p>
-        <div id="type-records"></div>
       </section>
       <footer>Paths beginning <code>src/</code> refer to the standalone backend. Paths beginning <code>runtime/src/</code> refer to the Cangjie runtime. Local file links assume sibling checkouts.</footer>
     </main>

@@ -17,7 +17,7 @@ button, input, select { font: inherit; color: inherit; }
 button, input[type="search"], select { background: var(--raised); border: 1px solid var(--line); border-radius: .4rem; }
 button, select { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-code, pre, .eyebrow, .brand, .badge, .routes small, .hex-dump, .byte-strip { font-family: var(--mono); }
+code, pre, .eyebrow, .brand, .badge, .hex-dump, .byte-strip { font-family: var(--mono); }
 code { overflow-wrap: anywhere; }
 pre { margin: 0; font-size: .88rem; line-height: 1.55; overflow: auto; }
 h1, h2, h3 { line-height: 1.13; margin: 0 0 .65rem; }
@@ -44,10 +44,11 @@ main { min-width: 0; padding: 2.8rem 0 2rem; }
 .routes a { padding: 1rem; border: 1px solid var(--line); border-radius: .6rem; text-decoration: none; background: var(--raised); }
 .routes strong, .routes span { display: block; }
 .routes strong { color: var(--ink); font-size: 1.25rem; }
-.routes span, .scope, .muted, footer { color: var(--muted); }
+.routes span, .muted, footer { color: var(--muted); }
 section { margin-top: 3.4rem; }
 .panel, .record { background: var(--paper); border: 1px solid var(--line); border-radius: .8rem; padding: clamp(.85rem, 2.5vw, 1.45rem); }
 .record { margin: 1rem 0; }
+.record-details > summary { cursor: pointer; color: var(--accent); }
 .badge { display: inline-block; font-size: .72rem; color: var(--accent); background: var(--raised); padding: .15rem .5rem; border-radius: .3rem; margin-bottom: .65rem; }
 .record h4 { margin: 1.2rem 0 .4rem; }
 .record pre { padding: .85rem; background: var(--bg); border: 1px solid var(--line); border-radius: .4rem; white-space: pre-wrap; overflow-wrap: anywhere; }

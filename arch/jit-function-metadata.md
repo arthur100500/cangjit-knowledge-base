@@ -1,60 +1,15 @@
 # JIT function metadata representation
 
-Decision: the per-function JIT metadata is represented by the `FunctionMetadata`
-class in `src/JIT/Runtime/FunctionMetadata.h/.cpp`, with a `Serialize` method
-that encodes it into the runtime descriptor, stack map, exception table and
-code prefix. It replaces `JitMetadataBuilder` (class) and `Build` (method);
-the byte format is unchanged.
+**Decision:** `FunctionMetadata` owns the data for one x86-64 function and serializes it in the runtime's existing format. It lives in `src/JIT/X86_64/RuntimeMetadata/`. Start with the [quick guide](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-docs/jit-metadata-builder-methods.md) if you are new to function metadata.
 
-## Alternatives considered
+## Who owns what
 
-- Keep `JitMetadataBuilder` as-is: rejected. The name described an operation,
-  not the represented object; the user preferred an object representation
-  ("FunctionMetadata" with all fields plus a serialize method).
-- A separate `MetadataPublisher` class encapsulating the two-phase
-  provisional/final publication pipeline shared by `CompileFunction` and
-  `MakeResolverStub`: proposed first and rejected by the user in favor of the
-  data-object shape. The publication pipeline remains duplicated at the two
-  call sites (tracked in ai-issues/065).
-- Reusing an existing type from elsewhere: scouted and none exists.
-  - `cangjie_runtime/runtime/src/StackMap/` is decoder-only
-    (`CompressedStackMapEntry::Build*` read the bit-packed rows; no writer).
-  - AOT production lives in the LLVM patch (`CJMetadataInfo::emitStackMaps` →
-    `StackMaps::emitCangjieStackMaps(MCStreamer&)`), fused to MCStreamer and
-    `.cjo` sections; not callable from the JIT.
+- **`FunctionMetadata`** records frame, safepoint, and exception data. `Serialize` checks the format invariants and returns the descriptor and four-byte code prefix; it does not write executable memory.
+- **`BinaryUtils`** writes primitive values and bit fields. The descriptor layout and stack-map-specific integer encoding belong to `FunctionMetadata`.
+- **The publishers** (`CompileFunction::Publish`, `EmitResolverStubMetadata`) allocate code and write the final bytes. The provisional and final descriptors must be the same size.
 
-## Contract (accepted Gate 1)
+## Why this split
 
-Fields: `stackGrowth`, `frameSize`, `savedOffsets[5]`, `safepoints`,
-`landingPads`, `callSites`, `name`/`directory`/`filename`.
-Methods: `RecordFrame`, `RecordSafepoint`, `RecordLandingPad`,
-`RecordCallSite` (unchanged signatures; `SafepointRecorder` and
-`ExceptionLandingEmitter` fill the object during codegen), and
-`Serialize(metadataAddress, codeAddress, codeSize) -> Result<EncodedMetadata,
-std::string>` with `EncodedMetadata{descriptor, prefix[4]}`.
+The object replaced `JitMetadataBuilder`: it represents one function's metadata, not a publishing operation. A shared `MetadataPublisher` was considered but not adopted; ordinary functions and resolver stubs keep publication at their call sites. The runtime has a reader, not a writer, and the AOT writer is tied to LLVM's object emission.
 
-Private `Build*` helpers were renamed to `Encode*` (`EncodePrefix`,
-`EncodeStackMap`, `EncodeExceptionTable`, `EncodeDescriptor`) to avoid a
-build/serialize naming collision. Accessor renamed
-`FunctionContext::GetMetadataBuilder` → `GetMetadata`, member
-`metadataBuilder` → `metadata`.
-
-## Format contracts any change must honor
-
-- `cangjie_runtime/runtime/src/StackMap/CompressedStackMap.h` +
-  `StackMapTable.h` decode the stack-map bytes (5-byte over-read pad,
-  byte-aligned 32-bit PC rows matching LLVM).
-- AOT parity: `emitCangjieStackMaps` in `third_party/llvmPatch.diff` emits the
-  same wire format.
-- Two-phase publication invariant: the provisional and final `Serialize` must
-  produce identical descriptor sizes (callers verify before patching).
-
-## Binary encoding helpers (accepted Gate 2)
-
-`src/JIT/Runtime/BinaryUtils.h/.cpp` provides primitive byte encoding only:
-`AppendU32LE`, `AppendU64LE`, `PatchU32LE`, and `AppendULEB128`, plus
-`BinaryUtils::BitWriter` (`WriteBits`, `GetBitOffset`) for LSB-first bit fields.
-`FunctionMetadata` retains format-specific layout and compact stack-map varint
-rules; its `writeBits`, `uleb`, and `put32` lambdas are replaced by these APIs
-and a named `WriteStackMapVarUInt` helper. `PatchU32LE` fails for invalid spans;
-it never grows the output. The byte format must remain identical.
+The [byte layout](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-docs/jit-metadata-layout.md) is a runtime ABI contract, not a private JIT format. See the [publication decision record](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-issues/065-jit-metadata-publish-duplication.md) for the original alternatives and verification.
