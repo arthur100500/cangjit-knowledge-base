@@ -2,8 +2,8 @@
   'use strict';
 
   const groups = [
-    { records: globalThis.functionMetadataRecords, title: 'Function records', target: 'function-records' },
-    { records: globalThis.typeMetadataRecords, title: 'Type and module records', target: 'type-records' },
+    { records: globalThis.functionMetadataRecords, title: 'Записи функций', target: 'function-records' },
+    { records: globalThis.typeMetadataRecords, title: 'Записи типов и модулей', target: 'type-records' },
   ];
   const $ = (id) => document.getElementById(id);
   const hex = (value, width = 2) => value.toString(16).padStart(width, '0');
@@ -26,7 +26,7 @@
     const strip = node('div', undefined, 'byte-strip');
     const table = node('table');
     const head = table.createTHead().insertRow();
-    for (const heading of ['Offset / order', 'Width', 'Field', 'Meaning']) {
+    for (const heading of ['Смещение / порядок', 'Размер', 'Поле', 'Назначение']) {
       const cell = node('th', heading);
       cell.scope = 'col';
       head.append(cell);
@@ -37,7 +37,7 @@
       const fixed = number.test(field.at) && number.test(field.width);
       const row = body.insertRow();
       row.insertCell().append(node('code', fixed ? `+${field.at}` : field.at));
-      row.insertCell().textContent = fixed ? `${field.width} B` : field.width;
+      row.insertCell().textContent = fixed ? `${field.width} Б` : field.width;
       row.insertCell().append(node('code', field.field));
       row.insertCell().textContent = field.meaning;
       if (!fixed) continue;
@@ -47,7 +47,7 @@
       const button = node('button', field.field);
       button.type = 'button';
       button.setAttribute('aria-pressed', 'false');
-      button.append(node('span', `+${start}${start === end ? '' : `…${end}`} · ${field.width} B`));
+      button.append(node('span', `+${start}${start === end ? '' : `…${end}`} · ${field.width} Б`));
       button.addEventListener('click', () => {
         for (const entry of switches) {
           entry.row.classList.toggle('selected', entry.row === row);
@@ -64,7 +64,7 @@
 
   function sourceLinks(sources) {
     const details = node('details', undefined, 'sources');
-    details.append(node('summary', 'Producer and reader source references'));
+    details.append(node('summary', 'Где запись создаётся и читается'));
     const list = node('ul');
     for (const ref of sources) {
       const item = node('li');
@@ -87,11 +87,11 @@
     const details = node('details', undefined, 'record-details');
     const model = node('pre');
     model.append(node('code', record.model));
-    details.append(node('summary', 'Runtime lookup and byte layout'),
+    details.append(node('summary', 'Как читается запись и где лежат байты'),
       node('p', record.why),
-      node('h4', 'Runtime lookup'), flow(record.runtime),
-      node('h4', 'Byte layout'), ...makeLayout(record.encoding),
-      node('h4', 'C-like model'), model);
+      node('h4', 'Как читается запись'), flow(record.runtime),
+      node('h4', 'Расположение байтов'), ...makeLayout(record.encoding),
+      node('h4', 'Модель в синтаксисе C'), model);
     if (record.notes.length) {
       const notes = node('ul');
       for (const note of record.notes) notes.append(node('li', note));
@@ -142,22 +142,22 @@
         shown += count;
       }
       $('search-status').hidden = !query;
-      $('search-status').textContent = `${shown} matching ${shown === 1 ? 'record' : 'records'}`;
+      $('search-status').textContent = `Найдено записей: ${shown}`;
     };
-    if (matchMedia('(max-width: 52rem)').matches) $('record-index').open = false;
-    $('search').addEventListener('input', () => {
-      if ($('search').value.trim()) $('record-index').open = true;
-      applySearch();
-    });
+    $('search').addEventListener('input', applySearch);
     const revealTarget = () => {
-      const article = $(location.hash.slice(1));
-      if (article?.matches('.record') && article.hidden) {
+      const target = $(location.hash.slice(1));
+      if (target?.matches('.record') && target.hidden) {
         $('search').value = '';
         applySearch();
       }
-      article?.scrollIntoView();
+      target?.scrollIntoView();
     };
     window.addEventListener('hashchange', revealTarget);
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[href^="#"]');
+      if (link?.hash === location.hash) revealTarget();
+    });
     applySearch();
     if (location.hash) revealTarget();
   }
@@ -190,7 +190,7 @@
     for (let i = firstByte; i <= lastByte; ++i) {
       const row = node('div', undefined, 'bit-byte');
       row.setAttribute('aria-hidden', 'true');
-      row.title = `Byte 0x${hex(i)}, bits 0 to 7`;
+      row.title = `Байт 0x${hex(i)}, биты 0–7`;
       for (let bit = 0; bit < 8; ++bit) {
         const offset = i * 8 + bit;
         const selected = offset >= field.start && offset < end;
@@ -200,9 +200,9 @@
       }
       lines.append(row);
     }
-    lines.append(node('span', `Selected bits, low first: ${accessible.join(' ')}`, 'sr-only'));
+    lines.append(node('span', `Выбранные биты, начиная с младшего: ${accessible.join(' ')}`, 'sr-only'));
     $('example-detail').replaceChildren(node('strong', field.name),
-      node('p', `Bit ${field.start} · ${field.width} bits · value ${field.value}${field.note ? ` — ${field.note}` : ''}`), lines);
+      node('p', `Начальный бит: ${field.start} · длина в битах: ${field.width} · значение: ${field.value}${field.note ? ` — ${field.note}` : ''}`), lines);
   }
 
   function renderLab(examples) {
@@ -217,8 +217,8 @@
       $('growth-control').hidden = example.id !== 'stack';
       $('bitmap-control').hidden = example.id !== 'gc';
       const { bytes, fields } = example.build({ growth: $('growth').checked, wide: $('wide-bitmap').checked });
-      $('example-summary').textContent = `${example.summary} (${bytes.length} bytes shown.)`;
-      const reference = node('a', 'Read about this record →');
+      $('example-summary').textContent = `${example.summary} Показано байтов: ${bytes.length}.`;
+      const reference = node('a', 'Описание записи →');
       reference.href = `#${example.record}`;
       $('example-reference').replaceChildren(reference);
       const cells = renderBytes(bytes);

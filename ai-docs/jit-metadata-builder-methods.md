@@ -21,6 +21,6 @@ For example, a map at the return address of an allocation call can say “the li
 
 `FunctionMetadata` produces bytes; the publishing code allocates and writes them. This is **function** metadata, not `TypeInfo`: `TypeInfo` describes types for operations such as object allocation and dispatch.
 
-**More detail:** [Byte layout and ABI rules](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-docs/jit-metadata-layout.md) · [JIT stack frame](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-insights/abi-stack-frames.md).
+**More detail:** [Byte layout and ABI rules](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-docs/jit-metadata-layout.md) · [JIT stack frame](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-insights/abi-stack-frames.md) · [Standalone JIT visual examples in Russian](https://arthur100500.github.io/cangjit-knowledge-base/metadata/index.html).
 
 **Source:** `src/JIT/X86_64/RuntimeMetadata/FunctionMetadata.h`, `CompileFunction::Publish`, and `EmitResolverStubMetadata` in cangjit.

@@ -1,5 +1,13 @@
 [
   {
+    "id": "metadata-atlas-worked-examples",
+    "title": "Explain metadata lookups with visual examples",
+    "status": "done",
+    "description": "The Russian-language Atlas starts with a contents list and two diagrams: call to stack slot and object header to reference field. Byte lab and reference follow separately.",
+    "source": "ai-docs/jit-metadata-builder-methods.md",
+    "dependsOn": []
+  },
+  {
     "id": "jit-function-metadata-guide",
     "title": "Simplify the metadata guide and Atlas",
     "status": "done",

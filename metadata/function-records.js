@@ -1,30 +1,30 @@
 globalThis.functionMetadataRecords = [
   {
     id: 'function-image',
-    title: 'Executable image and entry prefix',
-    status: 'Active · each compiled managed body',
-    what: 'One AsmJit allocation contains the code and its metadata. A four-byte word immediately before the managed entry links to the in-image descriptor.',
-    why: 'Given the managed entry, the runtime can find stack-walking, GC, trace and exception metadata directly, without a separate code-registration call in the standalone JIT.',
+    title: 'Исполняемый образ и префикс точки входа',
+    status: 'Используется · для каждого скомпилированного тела управляемой функции',
+    what: 'В одном блоке памяти AsmJit хранятся код и его метаданные. Четырёхбайтовое слово непосредственно перед точкой входа в управляемый код указывает на дескриптор в том же образе.',
+    why: 'По точке входа среда выполнения может сразу найти метаданные для обхода стека, GC, трассировки и обработки исключений. Отдельно регистрировать код в автономном JIT не нужно.',
     runtime: [
-      'JIT reserves the prefix, emits the managed body, and finalizes protected call ranges.',
-      'Publisher aligns and embeds the descriptor, patches the prefix, and installs the whole image through AsmJit.',
-      'Published entry is image base + 4; the runtime can find the descriptor as (entry − 4) + load_i32_le(entry − 4).'
+      'JIT резервирует место для префикса, генерирует тело управляемой функции и определяет окончательные границы защищённых вызовов.',
+      'При публикации дескриптор выравнивают и встраивают в образ, записывают смещение в префикс и размещают весь образ через AsmJit.',
+      'Опубликованная точка входа находится по адресу базы образа + 4; среда выполнения находит дескриптор по формуле (entry − 4) + load_i32_le(entry − 4).'
     ],
-    model: `// Wire order; B is the image base, E = B + 4.
-int32_t descriptorLink;     // field at B; descriptor address minus B
-uint8_t code[codeSize];     // starts at E
+    model: `// Порядок в образе; B — база образа, E = B + 4.
+int32_t descriptorLink;     // поле по адресу B; адрес дескриптора минус B
+uint8_t code[codeSize];     // начинается с E
 uint8_t alignmentPad[];
 FunctionDescriptor descriptor;`,
     encoding: [
-      { at: 'B = E − 4', width: '4 bytes', field: 'descriptorLink', meaning: 'Signed little-endian rel32. Add it to the address of the prefix word, not to the entry or the next instruction. Zero is reserved for null; the published link is nonzero.' },
-      { at: 'E', width: 'codeSize bytes', field: 'machine code', meaning: 'Begins at the managed prologue. Code size excludes the prefix, alignment padding and descriptor.' },
-      { at: 'E + codeSize', width: '0–3 or 0–7 bytes', field: 'alignment padding', meaning: 'Publisher aligns the descriptor to 4 bytes without an exception table, or 8 with one.' },
-      { at: 'alignUp(E + codeSize, 4 or 8)', width: 'variable', field: 'descriptor', meaning: 'Header, trace payload, stack map and optional LSDA.' }
+      { at: 'B = E − 4', width: '4 байта', field: 'descriptorLink', meaning: 'Знаковое смещение rel32, младший байт первым. Прибавляется к адресу слова префикса, а не к точке входа или следующей инструкции. Ноль означает отсутствие ссылки; опубликованная ссылка ненулевая.' },
+      { at: 'E', width: 'codeSize байт', field: 'машинный код', meaning: 'Начинается с пролога управляемой функции. Размер кода не включает префикс, байты выравнивания и дескриптор.' },
+      { at: 'E + codeSize', width: '0–3 или 0–7 байт', field: 'заполнение для выравнивания', meaning: 'При публикации дескриптор выравнивают на 4 байта без таблицы исключений или на 8 байт при её наличии.' },
+      { at: 'alignUp(E + codeSize, 4 или 8)', width: 'переменная', field: 'дескриптор функции', meaning: 'Заголовок, данные трассировки, карта стека и необязательные данные LSDA.' }
     ],
     notes: [
-      'Example: if codeSize = 13 and there is no LSDA, the descriptor is at image offset alignUp(4 + 13, 4) = 20. The prefix bytes are 14 00 00 00 (hex); add 20 to entry − 4, not entry.',
-      'The ordinary managed prologue leaves a frame marker at [RBP−8] using a call to the following label. The lazy managed-call stub also uses an RBP/marker frame on its slow path, but it is installed directly through AsmJit, not PublishFunction. It has no compiled-body prefix/descriptor: it tail-jumps to a cached body, or saves arguments and uses CJ_MCC_C2NStub to resolve one before tail-jumping.',
-      'Serializer-only alternative: NativeFunctionMetadata is an entry plus detached descriptor bytes, not a second executable wire format. A publisher would need aligned descriptor storage within signed rel32 reach and must install the link at entry−4. Standalone attaches its descriptor in the code image instead.'
+      'Пример: если codeSize = 13 и LSDA отсутствует, смещение дескриптора от базы образа равно alignUp(4 + 13, 4) = 20. Байты префикса: 14 00 00 00 (шестнадцатеричные); прибавьте 20 к entry − 4, а не к entry.',
+      'Обычный пролог управляемой функции оставляет маркер кадра по адресу [RBP−8], вызывая следующую метку. Медленный путь заглушки ленивого управляемого вызова тоже использует кадр с RBP и маркером, но заглушка размещается напрямую через AsmJit, без PublishFunction. У неё нет префикса и дескриптора скомпилированного тела: она либо выполняет хвостовой переход к кэшированному телу, либо сохраняет аргументы и находит тело через CJ_MCC_C2NStub перед переходом.',
+      'Вариант только для сериализатора: NativeFunctionMetadata содержит точку входа и отдельный набор байтов дескриптора. Это не второй исполняемый формат. При публикации пришлось бы выделить выровненную память под дескриптор в пределах знакового смещения rel32 и записать ссылку по адресу entry−4. Вместо этого автономный JIT помещает дескриптор прямо в образ кода.'
     ],
     sources: [
       'src/Codegen/Function/CompileFunction.cpp:57',
@@ -40,16 +40,16 @@ FunctionDescriptor descriptor;`,
   },
   {
     id: 'function-descriptor',
-    title: 'Function descriptor header',
-    status: 'Active · fixed header plus variable payload',
-    what: 'The descriptor is the 28-byte directory at the far end of the executable image. Its function size and references lead to the trace data, stack map and optional exception data.',
-    why: 'The runtime can locate variable-size records independently and interpret code-relative PCs against the managed entry. Internal references do not require absolute pointer fixups when the image is installed.',
+    title: 'Заголовок дескриптора функции',
+    status: 'Используется · фиксированный заголовок и данные переменной длины',
+    what: 'Дескриптор функции в конце исполняемого образа начинается с 28-байтового заголовка. В нём записаны размер функции и ссылки на данные трассировки, карту стека и необязательные данные исключений.',
+    why: 'Среда выполнения может находить записи переменной длины независимо друг от друга и отсчитывать смещения PC от точки входа в управляемый код. При размещении образа для внутренних ссылок не нужно корректировать абсолютные указатели.',
     runtime: [
-      'Recover descriptor address D from the entry prefix.',
-      'Use codeSize for the code extent and follow the stack-map reference for a managed frame.',
-      'For stack traces follow the descriptor-relative trace fields; for protected unwinding follow a nonzero LSDA reference.'
+      'Восстановить адрес дескриптора D по префиксу точки входа.',
+      'Определить границы кода по codeSize и перейти по ссылке к карте стека управляемого кадра.',
+      'Для трассировки стека использовать смещения от дескриптора, а для раскрутки стека в защищённом участке — ненулевую ссылку на LSDA.'
     ],
-    model: `// Wire header, 28 bytes. No native pointers in this header.
+    model: `// Заголовок в образе, 28 байт. Машинных указателей в нём нет.
 struct FunctionDescriptor {
     int32_t stackMapRel32;
     uint32_t codeSize;
@@ -57,20 +57,20 @@ struct FunctionDescriptor {
     uint32_t dictionaryOffset;
     int32_t lsdaRel32;
 };
-// Tail: TraceInfo, align(4), StackMap, [align(8), LSDA].`,
+// Далее: TraceInfo, align(4), StackMap, [align(8), LSDA].`,
     encoding: [
-      { at: '0', width: '4', field: 'stackMapRel32', meaning: 'Signed offset from the stack-map reference field at D+0; always present.' },
-      { at: '4', width: '4', field: 'codeSize', meaning: 'Unsigned machine-code length in bytes starting at the managed entry.' },
-      { at: '8', width: '4', field: 'methodOffset', meaning: 'Unsigned offset from D to the method token.' },
-      { at: '12', width: '4', field: 'directoryOffset', meaning: 'Unsigned offset from D to the directory token.' },
-      { at: '16', width: '4', field: 'fileOffset', meaning: 'Unsigned offset from D to the file token.' },
-      { at: '20', width: '4', field: 'dictionaryOffset', meaning: 'Unsigned offset from D to the trace dictionary count word.' },
-      { at: '24', width: '4', field: 'lsdaRel32', meaning: 'Signed offset from D+24; zero means no LSDA.' }
+      { at: '0', width: '4', field: 'stackMapRel32', meaning: 'Знаковое смещение от поля ссылки на карту стека по адресу D+0; присутствует всегда.' },
+      { at: '4', width: '4', field: 'codeSize', meaning: 'Беззнаковая длина машинного кода в байтах от точки входа в управляемый код.' },
+      { at: '8', width: '4', field: 'methodOffset', meaning: 'Беззнаковое смещение от D до токена метода.' },
+      { at: '12', width: '4', field: 'directoryOffset', meaning: 'Беззнаковое смещение от D до токена каталога.' },
+      { at: '16', width: '4', field: 'fileOffset', meaning: 'Беззнаковое смещение от D до токена файла.' },
+      { at: '20', width: '4', field: 'dictionaryOffset', meaning: 'Беззнаковое смещение от D до слова с числом записей в словаре трассировки.' },
+      { at: '24', width: '4', field: 'lsdaRel32', meaning: 'Знаковое смещение от D+24; ноль означает отсутствие LSDA.' }
     ],
     notes: [
-      'All header fields are little-endian. If an LSDA begins at D+80, its rel32 is 80−24 = 56, not 80. The trace offsets instead all use D as their base, even at nonzero field offsets.',
-      'The tail starts at D+28. Stack map starts at the next 4-byte boundary after trace bytes; the optional LSDA starts at the next 8-byte boundary after the map. Descriptor-internal alignment bytes are zero.',
-      'A safepoint resume PC and protected range end may equal codeSize. A present landing pad must be nonzero and strictly inside the code.'
+      'Во всех полях заголовка младший байт идёт первым. Если LSDA начинается с D+80, её rel32 равно 80−24 = 56, а не 80. Все смещения трассировки, напротив, отсчитываются от D, независимо от положения поля.',
+      'Данные после заголовка начинаются с D+28. Карта стека начинается на ближайшей 4-байтовой границе после данных трассировки, а необязательная LSDA — на ближайшей 8-байтовой границе после карты. Для выравнивания внутри дескриптора используются нулевые байты.',
+      'PC возобновления в безопасной точке и конец защищённого диапазона могут быть равны codeSize. Если точка входа в обработчик задана, её смещение должно быть ненулевым и строго внутри кода.'
     ],
     sources: [
       'src/Codegen/Metadata/FunctionMetadata.h:79',
@@ -81,37 +81,37 @@ struct FunctionDescriptor {
   },
   {
     id: 'function-trace-info',
-    title: 'TraceInfo tokens and string dictionary',
-    status: 'Active empty form · nonempty strings are serializer-only in standalone',
-    what: 'Three tokens identify a method, source directory and file. Nonempty tokens index strings in one comma-delimited subdictionary. Source line numbers, when supplied, live separately in the stack map.',
-    why: 'A runtime stack trace can associate a saved PC with human-readable method and source information. Standalone emits the structural fields even when it supplies no names.',
+    title: 'Токены TraceInfo и словарь строк',
+    status: 'Используется пустая форма · в автономном JIT непустые строки поддерживает только сериализатор',
+    what: 'Три токена обозначают метод, каталог исходников и файл. Непустые токены индексируют строки одного подсловаря с разделителями-запятыми. Номера строк исходника, если заданы, хранятся отдельно в карте стека.',
+    why: 'При построении трассировки стека сохранённый PC можно сопоставить с именем метода и данными исходников. Автономный JIT записывает поля структуры, даже если имена не заданы.',
     runtime: [
-      'Use D+methodOffset, D+directoryOffset or D+fileOffset to find a token.',
-      'A token containing only zero has no string; otherwise take its one-based index.',
-      'At D+dictionaryOffset read the count, then use the subdictionary offset and comma-delimited strings to resolve the index.'
+      'Найти токен по адресу D+methodOffset, D+directoryOffset или D+fileOffset.',
+      'Если токен состоит только из нулевого байта, строки нет; иначе взять его индекс, начиная с 1.',
+      'Прочитать число строк по адресу D+dictionaryOffset, затем найти строку по индексу, используя смещение подсловаря и запятые-разделители.'
     ],
-    model: `// Logical input.
+    model: `// Логические входные данные.
 struct TraceInfo { String method, directory, file; };
-// Wire, immediately after the descriptor header.
-Token method, directory, file;   // [uleb128 index] then u8 0
+// В образе, сразу после заголовка дескриптора.
+Token method, directory, file;   // [индекс uleb128], затем u8 0
 uint8_t padding[];
-uint8_t format;                  // 1, just before aligned dictionary
+uint8_t format;                  // 1, прямо перед выровненным словарём
 uint32_t count;
 if (count != 0) {
-    uint32_t subdictionaryOffset; // 8, relative to count word
-    char strings[];               // concatenated "string," fragments + NUL
+    uint32_t subdictionaryOffset; // 8, от слова count
+    char strings[];               // фрагменты "string," подряд, затем NUL
 }`,
     encoding: [
-      { at: 'D+28, then sequentially', width: '1–2 bytes each', field: 'method / directory / file tokens', meaning: 'Empty: 00. Present: one-based ULEB128 index then 00; only present strings advance the index, so here it is a single byte (01–03).' },
-      { at: 'after tokens through next boundary', width: '1–4 bytes total', field: 'padding + format', meaning: 'Reserve at least one byte, align to four bytes; all but the last byte are zero. The last byte (dictionary−1) is 01.' },
-      { at: 'dictionary+0', width: '4 bytes', field: 'count', meaning: 'Little-endian u32 number of nonempty tokens (0–3).' },
-      { at: 'dictionary+4, if count > 0', width: '4 bytes', field: 'subdictionaryOffset', meaning: 'Little-endian u32 value 8, from the start of the dictionary.' },
-      { at: 'dictionary+8, if count > 0', width: 'variable', field: 'subdictionary', meaning: 'Raw string bytes, then 2c (comma), for each present string in token order; final 00. Comma and embedded NUL are rejected in the input strings.' }
+      { at: 'D+28, далее подряд', width: 'по 1–2 байта', field: 'токены метода / каталога / файла', meaning: 'Пустой токен: 00. Непустой: индекс ULEB128 начиная с 1, затем 00. Индекс увеличивается только для непустых строк, поэтому здесь он занимает один байт (01–03).' },
+      { at: 'после токенов до следующей границы', width: '1–4 байта всего', field: 'заполнение + формат', meaning: 'Зарезервировать хотя бы один байт и выровнять на четыре байта. Все байты, кроме последнего, нулевые. Последний байт (dictionary−1) — 01.' },
+      { at: 'dictionary+0', width: '4 байта', field: 'count', meaning: 'Число непустых токенов (0–3), u32, младший байт первым.' },
+      { at: 'dictionary+4, если count > 0', width: '4 байта', field: 'subdictionaryOffset', meaning: 'Смещение 8 от начала словаря, u32, младший байт первым.' },
+      { at: 'dictionary+8, если count > 0', width: 'переменная', field: 'подсловарь', meaning: 'Для каждой непустой строки в порядке токенов записываются её байты и 2c (запятая); в конце — 00. Запятая и встроенный NUL во входных строках не допускаются.' }
     ],
     notes: [
-      'Read the writer, not the nearby comment: indices are in the tokens themselves, not after each dictionary string. Tokens are not all zero when names are supplied.',
-      'With no TraceInfo, tokens are at D+28/29/30, format byte at D+31 and the count (zero) at D+32. There is no subdictionary offset or string payload; the stack map starts at D+36.',
-      'Worked example: method “m”, empty directory, file “f” give tokens 01 00 | 00 | 02 00 at D+28/30/31. Padding and format are 00 00 01; dictionary at D+36 is 02 00 00 00 | 08 00 00 00 | 6d 2c 66 2c 00, then stack-map alignment.'
+      'Ориентируйтесь на код записи, а не на комментарий рядом с ним: индексы находятся в самих токенах, а не после каждой строки словаря. Если имена заданы, не все токены нулевые.',
+      'Без TraceInfo токены находятся по адресам D+28/29/30, байт формата — D+31, нулевой счётчик — D+32. Смещения подсловаря и данных строк нет; карта стека начинается с D+36.',
+      'Пример: метод «m», пустой каталог, файл «f» дают токены 01 00 | 00 | 02 00 по адресам D+28/30/31. Заполнение и формат: 00 00 01; словарь по адресу D+36: 02 00 00 00 | 08 00 00 00 | 6d 2c 66 2c 00, далее выравнивание карты стека.'
     ],
     sources: [
       'src/Codegen/Metadata/FunctionMetadata.h:73',
@@ -123,35 +123,35 @@ if (count != 0) {
   },
   {
     id: 'stack-map-prologue',
-    title: 'StackMap prologue and packed integers',
-    status: 'Active · plain slot bitmaps; nonzero callee-save maps are serializer-only here',
-    what: 'The stack map is a packed description of the managed frame and of pointer locations at specific resume PCs. Its prologue describes the frame size, stack-slot encoding and any saved callee registers.',
-    why: 'Frame walkers need to interpret register and frame locations without re-decoding machine instructions. Packed headers and dictionaries keep the per-function data compact.',
+    title: 'Пролог StackMap и упакованные целые числа',
+    status: 'Используется · простые битовые карты слотов; ненулевые маски сохраняемых регистров поддерживает только сериализатор',
+    what: 'Карта стека компактно описывает управляемый кадр и расположение указателей для конкретных PC возобновления. В её прологе указаны размер кадра, кодировка слотов стека и регистры, сохранённые вызываемой функцией.',
+    why: 'При обходе стека нужно находить регистры и слоты кадра, не декодируя машинные инструкции заново. Упакованные заголовки и словари сокращают объём данных на функцию.',
     runtime: [
-      'Follow the descriptor’s stackMapRel32 and start at bit 0 of that byte.',
-      'Read the frame size and slot format. For every set callee-save bit, recover its spill at RBP minus eight times the recorded distance.',
-      'Continue at the next bit: decode the row header, rows, register/slot maps, line values, and derived pairs, followed by final padding.'
+      'Перейти по stackMapRel32 дескриптора и начать чтение с бита 0 этого байта.',
+      'Прочитать размер кадра и формат слотов. Для каждого установленного бита маски сохранённых регистров найти слот: вычесть из RBP записанное расстояние, умноженное на восемь.',
+      'Со следующего бита декодировать заголовок строк, строки, карты регистров и слотов, номера строк исходника, пары для производных указателей и завершающее заполнение.'
     ],
-    model: `// Logical model, not native layout.
+    model: `// Логическая модель, не машинное представление.
 struct StackMap {
-    uint32_t frameSize;           // bytes below RBP
-    SavedRegister saved[];        // register + signed RBP displacement
+    uint32_t frameSize;           // байты ниже RBP
+    SavedRegister saved[];        // регистр + знаковое смещение от RBP
     Safepoint points[];
 };
-// Wire prologue, a contiguous bitstream.
+// Пролог в образе: непрерывный поток битов.
 packed_uint32 frameSize, slotFormat, calleeSaveMask;
 packed_uint32 spillDistance[popcount(calleeSaveMask)];`,
     encoding: [
-      { at: 'prologue bit 0', width: 'packed uint32', field: 'frameSize', meaning: 'Bytes; standalone rounds its frame size to 16. The recorded frame includes the word at RBP−8.' },
-      { at: 'after frameSize', width: 'packed uint32', field: 'slotFormat', meaning: 'Always 0: a plain bitmap.' },
-      { at: 'after slotFormat', width: 'packed uint32', field: 'calleeSaveMask', meaning: 'Bits 0–4 are RBX, R12, R13, R14, R15 respectively. This is not the root register-mask order.' },
-      { at: 'for each set mask bit, in increasing bit order', width: 'packed uint32 each', field: 'spillDistance', meaning: 'Positive count of 8-byte words below RBP. The slot byte displacement is −8 × spillDistance.' }
+      { at: 'бит 0 пролога', width: 'упакованный uint32', field: 'frameSize', meaning: 'Размер в байтах; автономный JIT округляет его вверх до кратного 16. Записанный размер включает слово по адресу RBP−8.' },
+      { at: 'после frameSize', width: 'упакованный uint32', field: 'slotFormat', meaning: 'Всегда 0: простая битовая карта.' },
+      { at: 'после slotFormat', width: 'упакованный uint32', field: 'calleeSaveMask', meaning: 'Биты 0–4 соответствуют RBX, R12, R13, R14, R15. В маске регистров с корнями GC порядок другой.' },
+      { at: 'для каждого установленного бита маски, в порядке возрастания', width: 'по одному упакованному uint32', field: 'spillDistance', meaning: 'Положительное число 8-байтовых слов ниже RBP. Байтовое смещение слота равно −8 × spillDistance.' }
     ],
     notes: [
-      'Stack-map packed uint32: values 0–11 consume one 4-bit nibble. A nibble 12/13/14/15 consumes another 8/16/24/32 bits of unsigned value, respectively. The writer uses the smallest applicable width. This is not ULEB128.',
-      'Bits are low-first in both the field and the byte: bit 0 is the lowest-value bit, then bit 1, and so on. Crossing a byte boundary continues at bit 0 of the next byte. Extra bits after a nibble start wherever that nibble ends; no alignment is implied.',
-      'Worked prologue: a 48-byte frame, slotFormat 0, RBX at RBP−16 and R13 at RBP−40 encode mask 9 and distances 2, 5. Low-first nibble order is C,0,3,0,9,2,5: bytes 0c 03 29, then 5 in the low nibble of the next byte. The row header can begin in that byte’s high nibble.',
-      'Standalone currently supplies no saved-register entries; the mask is zero. RBP itself is preserved by the normal machine prologue, not listed in these spill fields.'
+      'Упакованный uint32 в карте стека: значения 0–11 занимают одну 4-битовую тетраду. Тетрады 12/13/14/15 означают, что далее идут соответственно 8/16/24/32 бита беззнакового значения. При записи выбирается минимальная подходящая ширина. Это не ULEB128.',
+      'И в поле, и в байте младшие биты идут первыми: сначала бит 0, затем бит 1 и так далее. После границы байта чтение продолжается с бита 0 следующего байта. Дополнительные биты идут сразу за тетрадой, без выравнивания.',
+      'Пример пролога: кадр 48 байт, slotFormat 0, RBX по адресу RBP−16 и R13 по адресу RBP−40 дают маску 9 и расстояния 2, 5. Порядок тетрад: C,0,3,0,9,2,5. Байты: 0c 03 29, затем 5 в младшей тетраде следующего байта. Заголовок строк может начаться в старшей тетраде этого байта.',
+      'Автономный JIT пока не добавляет записи о сохранённых регистрах; маска равна нулю. Сам RBP сохраняется обычным машинным прологом и в этих полях не учитывается.'
     ],
     sources: [
       'src/Codegen/Metadata/FunctionMetadata.h:15',
@@ -165,43 +165,43 @@ packed_uint32 spillDistance[popcount(calleeSaveMask)];`,
   },
   {
     id: 'stack-map-rows',
-    title: 'StackMap row header and safepoint rows',
-    status: 'Active · stack-relocation columns conditional on cjStackGrow',
-    what: 'Each row keys a set of dictionary indices by the exact managed return PC. Heap roots and derived locations describe GC references; the optional stack-pointer locations describe pointers the runtime must relocate if the thread stack moves.',
-    why: 'Different calls in one function expose different live pointers. The entry guard can call the runtime before there is a normal body frame, so it requires a different map from the body’s tracked calls.',
+    title: 'Заголовок строк StackMap и строки безопасных точек',
+    status: 'Используется · столбцы для перемещения стека зависят от cjStackGrow',
+    what: 'Каждая строка сопоставляет точному адресу возврата в управляемый код набор индексов в словарях. Корни GC в куче и расположения производных указателей описывают ссылки для GC; необязательные столбцы описывают указатели, которые среда выполнения должна обновить при перемещении стека потока.',
+    why: 'В разных вызовах одной функции действуют разные наборы живых указателей. Проверка при входе может вызвать среду выполнения до создания обычного кадра тела функции, поэтому для неё нужна своя карта, отличная от карт отслеживаемых вызовов тела.',
     runtime: [
-      'Decode row count and widths, then advance over row-header padding to the next byte.',
-      'Take the saved return PC minus the managed entry and match the exact resumePC row.',
-      'Use each nonzero column to locate a register map, slot map, source line or derived run; a zero index means absent.',
-      'When stack growth is enabled, use the two stack-pointer columns for stack relocation, separately from GC heap roots.'
+      'Декодировать число строк и ширины полей, затем пропустить заполнение заголовка до следующего байта.',
+      'Вычесть точку входа в управляемый код из сохранённого адреса возврата и найти строку с точным значением resumePC.',
+      'По ненулевому индексу столбца найти карту регистров, карту слотов, номер строки исходника или последовательность пар для производных указателей. Нулевой индекс означает, что записи нет.',
+      'В режиме растущего стека использовать два столбца указателей в стек для его перемещения, отдельно от корней GC в куче.'
     ],
-    model: `// Logical safepoint record.
+    model: `// Логическая запись безопасной точки.
 struct Safepoint {
-    uint32_t resumePC;              // entry-relative bytes
-    PointerMap heap;                // roots and (base, derived) pairs
-    FrameLocation stackPointers[]; // non-heap stack addresses
+    uint32_t resumePC;              // байтовое смещение от точки входа
+    PointerMap heap;                // корни и пары (база, производный указатель)
+    FrameLocation stackPointers[]; // адреса в стеке, не в куче
     optional<uint32_t> sourceLine;
 };
-// Wire row header: count, widths[], padBitCount, zero bits.
-// Wire row (indices are bits, not native integer fields):
+// Заголовок строк в образе: count, widths[], padBitCount, нулевые биты.
+// Строка в образе (индексы упакованы по битам, это не машинные целые):
 struct Row {
     le_u32 resumePC;
     bits heapReg, heapSlot, line, derived;
-    // With stack growth only:
+    // Только в режиме растущего стека:
     bits stackReg, stackSlot;
 };`,
     encoding: [
-      { at: 'after prologue', width: 'packed uint32', field: 'rowCount', meaning: 'Number of safepoint rows; resume PCs must strictly increase.' },
-      { at: 'after rowCount', width: '4 or 6 packed uint32s', field: 'index widths (bits)', meaning: 'Heap register, heap slot, line, derived; append stack register, stack slot in stack-growth mode. Natural width is bitWidth(table count) for each index (0 bits if empty); stack columns share the heap columns’ underlying tables.' },
-      { at: 'after index widths', width: '4 or 8 bits', field: 'header pad count + zeros', meaning: 'If preceding fields ended on a byte boundary, write nibble 4 then four zero bits. Otherwise write nibble 0 in the remaining four bits. The first row starts on a byte boundary.' },
-      { at: 'each row byte 0', width: '4 bytes', field: 'resumePC', meaning: 'Little-endian unsigned byte offset from the managed entry; the exact return PC, not the call instruction’s start.' },
-      { at: 'each row bit 32 onwards', width: 'declared widths in bits', field: 'indices', meaning: 'Low-bit-first in header-width order. Meaningful indices are one-based; 0 means no entry. Unused high bits of the final field are zero. Every subsequent row PC is byte-aligned.' }
+      { at: 'после пролога', width: 'упакованный uint32', field: 'rowCount', meaning: 'Число строк безопасных точек; значения PC возобновления должны строго возрастать.' },
+      { at: 'после rowCount', width: '4 или 6 упакованных uint32', field: 'ширины индексов (биты)', meaning: 'Регистр с указателем в кучу, слот с указателем в кучу, номер строки, производные указатели. В режиме растущего стека далее идут регистр и слот с указателями в стек. Естественная ширина каждого индекса — bitWidth(число записей в таблице), 0 бит для пустой таблицы. Столбцы указателей в стек используют те же таблицы, что и столбцы указателей в кучу.' },
+      { at: 'после ширин индексов', width: '4 или 8 бит', field: 'число битов заполнения + нули', meaning: 'Если предыдущие поля закончились на границе байта, записывается тетрада 4, затем четыре нулевых бита. Иначе в оставшиеся четыре бита записывается тетрада 0. Первая строка начинается на границе байта.' },
+      { at: 'байт 0 каждой строки', width: '4 байта', field: 'resumePC', meaning: 'Беззнаковое смещение в байтах от точки входа, младший байт первым. Это точный адрес возврата, а не начало инструкции вызова.' },
+      { at: 'в каждой строке с бита 32', width: 'заданные ширины в битах', field: 'индексы', meaning: 'Младшие биты идут первыми, поля — в порядке ширин из заголовка. Индексы записей начинаются с 1; 0 означает отсутствие записи. Неиспользуемые старшие биты последнего поля нулевые. PC каждой следующей строки выровнен на границу байта.' }
     ],
     notes: [
-      'Let S be the sum of natural index widths, including stack columns only when enabled. Pad by (8 − S mod 8) mod 8 bits and add that amount to the advertised width of the final field: derived without stack growth, stackSlot with it. This padding does not increase dictionary widths or derived-pair widths. For example, with only 1-bit heapReg and heapSlot indices, no stack columns and no line/derived entries, widths are written as 1,1,0,6. If both root indices are 1, a row at PC 0x2a is 2a 00 00 00 03.',
-      'Tracked body calls record the assembler position immediately after the call, before normal outgoing-stack cleanup. The body recorder uses live-before CHIR values in their allocated locations, adds all frame-backed allocation reference leaves, and adds a tracked indirect struct result buffer when supplied. Those extra reference leaves are zero-initialized before they can be scanned. Not every machine call is tracked; e.g. interface dispatch lookup helpers do not themselves create rows.',
-      'The entry guard compares RBP−frameSize against [R15+40] using an unsigned comparison. On its slow path it reserves one more word beyond the marker and calls CJ_MCC_StackGrowStub with RAX=32. Its row is also the return PC, but describes incoming ABI register/stack locations before the full frame and argument moves. The first incoming stack argument is at RBP+16.',
-      'The entry check and its row are emitted in both modes. The runtime setting controls stack-growth behavior and whether these two extra columns exist; the map does not carry its own mode flag. Supplying stack pointers when the columns are disabled is rejected.'
+      'Пусть S — сумма естественных ширин индексов с учётом столбцов указателей в стек только в соответствующем режиме. Для заполнения добавляют (8 − S mod 8) mod 8 бит к объявленной ширине последнего поля: derived без растущего стека, stackSlot с ним. Заполнение не меняет ширины словарей и пар для производных указателей. Например, если только heapReg и heapSlot имеют ширину 1 бит, столбцов указателей в стек нет, а номера строк и производные указатели отсутствуют, ширины записываются как 1,1,0,6. Если оба индекса корней равны 1, строка для PC 0x2a кодируется как 2a 00 00 00 03.',
+      'Для отслеживаемого вызова тела записывается позиция ассемблера сразу после вызова, до обычной очистки слотов исходящих аргументов. Запись учитывает значения CHIR, живые до вызова, в выделенных им местах, все ссылочные листья объектов, размещённых в кадре, и отслеживаемый буфер для косвенно возвращаемой структуры, если он задан. Дополнительные ссылочные листья обнуляются до того, как их можно будет просканировать. Отслеживаются не все машинные вызовы: например, вспомогательные функции поиска при интерфейсной диспетчеризации сами строк не создают.',
+      'Проверка на входе беззнаково сравнивает RBP−frameSize с [R15+40]. На медленном пути она резервирует ещё одно слово за маркером и вызывает CJ_MCC_StackGrowStub с RAX=32. В её строке тоже записан адрес возврата, но она описывает входные регистры и слоты ABI до создания полного кадра и перемещения аргументов. Первый входной аргумент в стеке находится по адресу RBP+16.',
+      'Проверка на входе и её строка генерируются в обоих режимах. Настройка среды выполнения определяет поведение растущего стека и наличие двух дополнительных столбцов. В самой карте флага режима нет. Указывать указатели в стек при отключённых столбцах нельзя.'
     ],
     sources: [
       'src/Codegen/Metadata/StackMapEncoding.cpp:239',
@@ -223,26 +223,26 @@ struct Row {
   },
   {
     id: 'stack-map-register-maps',
-    title: 'StackMap register dictionary',
-    status: 'Active · shared by heap, derived and optional stack-pointer locations',
-    what: 'A packed list of register masks. A selected mask indicates which machine registers hold pointers of the kind described by the referring column or derived pair.',
-    why: 'A row can name a whole set of registers with a compact index. Runtime IDs specify the bit positions independently of the emitter’s C++ enum order.',
+    title: 'Словарь регистров StackMap',
+    status: 'Используется · общий для указателей в кучу, производных указателей и необязательных указателей в стек',
+    what: 'Упакованный список масок регистров. Выбранная маска показывает, в каких машинных регистрах находятся указатели того вида, который описывает ссылающийся на неё столбец или пара для производных указателей.',
+    why: 'Строка может указать целый набор регистров одним компактным индексом. Позиции битов определяются идентификаторами среды выполнения, а не порядком значений в перечислении C++ генератора кода.',
     runtime: [
-      'After the rows, decode register-map count and mask width.',
-      'With nonzero index i, select mask i−1 in the packed array.',
-      'For every set bit, read the corresponding runtime register location for this frame.'
+      'После строк декодировать число карт регистров и ширину маски.',
+      'Для ненулевого индекса i выбрать маску i−1 в упакованном массиве.',
+      'Для каждого установленного бита прочитать соответствующее расположение регистра в этом кадре.'
     ],
-    model: `// Wire; bit fields are packed, with no inter-record alignment.
+    model: `// В образе: битовые поля упакованы без выравнивания между записями.
 packed_uint32 registerMapCount, maskWidth;
 bits(maskWidth) registerMasks[registerMapCount];`,
     encoding: [
-      { at: 'right after last row', width: 'packed uint32', field: 'registerMapCount', meaning: 'Number of nonempty register masks. A referring index of zero needs no item.' },
-      { at: 'after count', width: 'packed uint32', field: 'maskWidth', meaning: 'Index of the highest set runtime register bit across all masks plus one, or 0 for an empty table. This is a mask width, not the row’s register-index width.' },
-      { at: 'after maskWidth', width: 'maskWidth bits per map', field: 'registerMasks', meaning: 'Bits 0–7: RAX, RDX, RCX, RBX, RSI, RDI, RBP, RSP. Bits 8–15: R8 through R15 in order.' }
+      { at: 'сразу после последней строки', width: 'упакованный uint32', field: 'registerMapCount', meaning: 'Число непустых масок регистров. Нулевому индексу запись не нужна.' },
+      { at: 'после счётчика', width: 'упакованный uint32', field: 'maskWidth', meaning: 'Индекс старшего установленного бита регистра среди всех масок плюс один, или 0 для пустой таблицы. Это ширина маски, а не ширина индекса регистра в строке.' },
+      { at: 'после maskWidth', width: 'maskWidth бит на карту', field: 'registerMasks', meaning: 'Биты 0–7: RAX, RDX, RCX, RBX, RSI, RDI, RBP, RSP. Биты 8–15: от R8 до R15 по порядку.' }
     ],
     notes: [
-      'Example: RDX and RDI set bits 1 and 5, so the mask value is 0x22. It uses six bits if no map references a higher register; the first bit written is the RAX bit (zero).',
-      'Register and slot dictionaries are independent lists, shared by heap roots, stack-growth pointers and derived locations. The writer appends a row’s nonempty sets in heap → stack → derived order; identical maps can have separate indices. Within a mask, repeated registers collapse automatically.'
+      'Пример: RDX и RDI устанавливают биты 1 и 5, поэтому маска равна 0x22. Она занимает шесть бит, если ни одна карта не ссылается на регистр с большим идентификатором. Первым записывается бит RAX (ноль).',
+      'Словари регистров и слотов — независимые списки, общие для корней GC в куче, указателей растущего стека и производных указателей. Сериализатор добавляет непустые наборы строки в порядке: куча → стек → производные указатели. Одинаковые карты могут иметь разные индексы. Повторные вхождения регистра в одной маске автоматически сливаются.'
     ],
     sources: [
       'src/Codegen/Metadata/StackMapEncoding.cpp:33',
@@ -254,32 +254,32 @@ bits(maskWidth) registerMasks[registerMapCount];`,
   },
   {
     id: 'stack-map-slot-maps',
-    title: 'StackMap stack-slot dictionary',
-    status: 'Active · plain frame-displacement bitmaps',
-    what: 'Each slot map stores a signed byte displacement from RBP and a bitmap of pointer slots at or below it. A base may be positive for incoming stack arguments.',
-    why: 'The bitmap represents nearby pointer slots without storing a full displacement for each one. The signed base lets the same format represent incoming and local locations.',
+    title: 'Словарь слотов стека StackMap',
+    status: 'Используется · простые битовые карты смещений в кадре',
+    what: 'Каждая карта слотов хранит знаковое смещение в байтах от RBP и битовую карту слотов с указателями по этому адресу и ниже. Для входных аргументов в стеке базовое смещение может быть положительным.',
+    why: 'Битовая карта описывает близкие друг к другу слоты указателей без отдельного полного смещения для каждого. Знаковая база позволяет одним форматом кодировать входные аргументы и локальные значения.',
     runtime: [
-      'After the register maps, decode slot-map count, signed base width and bitmap width.',
-      'With nonzero index i, select slot map i−1 and sign-extend its base.',
-      'For each set bit k, the pointer slot address is RBP + base − 8×k.'
+      'После карт регистров декодировать число карт слотов, ширину знаковой базы и ширину битовой карты.',
+      'Для ненулевого индекса i выбрать карту слотов i−1 и расширить её базу с сохранением знака.',
+      'Для каждого установленного бита k адрес слота указателя равен RBP + base − 8×k.'
     ],
-    model: `// Wire; every slot-map entry uses the same widths.
+    model: `// В образе: одинаковые ширины во всех записях карт слотов.
 packed_uint32 slotMapCount, baseWidth, bitmapWidth;
 struct SlotMap {
-    signed_bits(baseWidth) base;       // byte displacement from RBP
-    bits(bitmapWidth) bitmap;          // bit k: RBP + base - 8*k
+    signed_bits(baseWidth) base;       // смещение в байтах от RBP
+    bits(bitmapWidth) bitmap;          // бит k: RBP + base - 8*k
 } slotMaps[slotMapCount];`,
     encoding: [
-      { at: 'after last register mask', width: 'packed uint32', field: 'slotMapCount', meaning: 'Number of nonempty slot sets; index 0 means absent.' },
-      { at: 'after slotMapCount', width: 'packed uint32', field: 'baseWidth', meaning: '8, 16 or 32 bits (not bytes), wide enough to sign-extend every entry’s base. At least 8, including for an empty slot table.' },
-      { at: 'after baseWidth', width: 'packed uint32', field: 'bitmapWidth', meaning: 'Maximum bit index plus one across maps, or 0 if empty. For a nonempty entry the required width is (largest displacement − smallest displacement)/8 + 1.' },
-      { at: 'each packed entry start', width: 'baseWidth bits', field: 'base', meaning: 'Largest signed displacement in this set, stored in two’s complement.' },
-      { at: 'after each base', width: 'bitmapWidth bits', field: 'bitmap', meaning: 'Low-first; bit k selects displacement base − 8×k. Holes and unused high bits are zero, with no added byte alignment.' }
+      { at: 'после последней маски регистров', width: 'упакованный uint32', field: 'slotMapCount', meaning: 'Число непустых наборов слотов; индекс 0 означает отсутствие записи.' },
+      { at: 'после slotMapCount', width: 'упакованный uint32', field: 'baseWidth', meaning: '8, 16 или 32 бита (не байта), достаточно для хранения базы каждой записи с последующим знаковым расширением. Минимум 8, даже для пустой таблицы слотов.' },
+      { at: 'после baseWidth', width: 'упакованный uint32', field: 'bitmapWidth', meaning: 'Наибольший индекс бита по всем картам плюс один, или 0 для пустой таблицы. Для непустой записи нужна ширина (наибольшее смещение − наименьшее смещение)/8 + 1.' },
+      { at: 'начало каждой упакованной записи', width: 'baseWidth бит', field: 'base', meaning: 'Наибольшее знаковое смещение в наборе, в дополнительном коде.' },
+      { at: 'после каждой базы', width: 'bitmapWidth бит', field: 'bitmap', meaning: 'Младшие биты идут первыми; бит k выбирает смещение base − 8×k. Пропуски и неиспользуемые старшие биты нулевые. Дополнительного выравнивания по байту нет.' }
     ],
     notes: [
-      'Locations must be 8-byte aligned. The writer sorts and deduplicates displacements within a map but does not intern identical maps.',
-      'Worked bitmap: RBP−16 and RBP−32 give base −16 (0xf0 at 8 bits); bit positions are 0 and (−16 − (−32))/8 = 2. At width 3 the low-first bits are 1,0,1. If another map needs a wider bitmap, this one extends with zero high bits.',
-      'For a local frame allocation with stack index s, byte size z and a reference leaf at offset l, the recorded displacement is −(s + z − l). Incoming argument slot i uses +8×(2+i). These byte offsets are independent of the callee-save prologue’s spill-distance units.'
+      'Адреса должны быть выровнены на 8 байт. При записи смещения внутри каждой карты сортируются и очищаются от дублей, но одинаковые карты не объединяются.',
+      'Пример битовой карты: RBP−16 и RBP−32 дают базу −16 (0xf0 при ширине 8 бит). Позиции битов — 0 и (−16 − (−32))/8 = 2. При ширине 3 биты записываются как 1,0,1. Если другой карте нужно больше битов, эта дополняется старшими нулями.',
+      'Для объекта, размещённого в локальном кадре, с индексом в стеке s, размером z байт и ссылочным листом по смещению l записывается смещение −(s + z − l). Для слота i входного аргумента используется +8×(2+i). Эти байтовые смещения не зависят от единиц расстояния до сохранённых регистров в прологе.'
     ],
     sources: [
       'src/Codegen/Metadata/StackMapEncoding.cpp:43',
@@ -292,27 +292,27 @@ struct SlotMap {
   },
   {
     id: 'stack-map-lines',
-    title: 'StackMap source-line table',
-    status: 'Active empty table · line values are serializer-only in standalone',
-    what: 'An optional unsigned line number per safepoint, stored in a separate packed table and referenced by the row’s line index.',
-    why: 'It allows a stack-trace consumer to associate a return PC with a source line without making every row carry a full-width line number.',
+    title: 'Таблица номеров строк исходника StackMap',
+    status: 'Используется пустая таблица · в автономном JIT номера строк поддерживает только сериализатор',
+    what: 'Для безопасной точки можно указать беззнаковый номер строки исходника. Он хранится в отдельной упакованной таблице, на которую ссылается индекс строки карты.',
+    why: 'При построении трассировки стека можно сопоставить адрес возврата строке исходника, не храня полный номер в каждой строке карты.',
     runtime: [
-      'Find the matching resume-PC row and take its line index.',
-      'After the slot maps, decode the line count and line-value width.',
-      'A nonzero index i selects value i−1; a zero index means no source line.'
+      'Найти строку карты для PC возобновления и взять её индекс номера строки исходника.',
+      'После карт слотов декодировать число номеров строк и ширину номера.',
+      'Ненулевой индекс i указывает на значение i−1, нулевой означает отсутствие номера строки исходника.'
     ],
-    model: `// Logical row field: optional<uint32_t> sourceLine.
-// Wire table:
+    model: `// Логическое поле строки карты: optional<uint32_t> sourceLine.
+// Таблица в образе:
 packed_uint32 lineCount, lineValueWidth;
 bits(lineValueWidth) lines[lineCount];`,
     encoding: [
-      { at: 'after last slot map', width: 'packed uint32', field: 'lineCount', meaning: 'One appended entry per row with a supplied value, no deduplication.' },
-      { at: 'after lineCount', width: 'packed uint32', field: 'lineValueWidth', meaning: 'bitWidth(maximum line value), where bitWidth(0) = 0. The width of the index in a row is instead bitWidth(lineCount).' },
-      { at: 'after lineValueWidth', width: 'lineValueWidth bits per line', field: 'lines', meaning: 'Unsigned, low-bit-first line values, not deltas.' }
+      { at: 'после последней карты слотов', width: 'упакованный uint32', field: 'lineCount', meaning: 'По одной записи на каждую строку карты, для которой задан номер строки исходника. Дубли не удаляются.' },
+      { at: 'после lineCount', width: 'упакованный uint32', field: 'lineValueWidth', meaning: 'bitWidth(наибольший номер строки), где bitWidth(0) = 0. Ширина индекса в строке карты при этом равна bitWidth(lineCount).' },
+      { at: 'после lineValueWidth', width: 'lineValueWidth бит на номер строки', field: 'lines', meaning: 'Беззнаковые номера строк, а не разности; младшие биты идут первыми.' }
     ],
     notes: [
-      'A supplied value of 0 is distinct from an absent line: a nonzero index still selects it (even if all values are zero and occupy 0 bits).',
-      'Standalone currently leaves sourceLine unset for both entry and body safepoints: count and value width are both zero, but their packed fields remain in the stream.'
+      'Заданное значение 0 отличается от отсутствующего номера строки: ненулевой индекс выбирает его, даже если все значения нулевые и занимают 0 бит.',
+      'Автономный JIT пока не задаёт sourceLine ни для входной безопасной точки, ни для безопасных точек тела. Число записей и ширина номера равны нулю, но оба упакованных поля остаются в потоке.'
     ],
     sources: [
       'src/Codegen/Metadata/FunctionMetadata.h:37',
@@ -324,32 +324,32 @@ bits(lineValueWidth) lines[lineCount];`,
   },
   {
     id: 'stack-map-derived-runs',
-    title: 'StackMap derived runs and final padding',
-    status: 'Conditional · derived runs when recorded; end padding always emitted',
-    what: 'A derived pointer is an interior address associated with a separately mapped heap base. A row’s derived index points to a run of map-index pairs, one per distinct heap base in the row.',
-    why: 'If the runtime moves an object, it needs the base plus the associated derived addresses to update those addresses while preserving their offset from the base.',
+    title: 'Последовательности производных указателей и заполнение в конце StackMap',
+    status: 'Условно · последовательности добавляются при наличии производных указателей, заполнение добавляется всегда',
+    what: 'Производный указатель — адрес внутри объекта, связанный с отдельно описанной базой в куче. Индекс derived в строке указывает на последовательность пар индексов карт: по одной паре на каждую уникальную базу в строке.',
+    why: 'При перемещении объекта среде выполнения нужны база и связанные с ней производные адреса, чтобы обновить эти адреса, сохранив их смещение от базы.',
     runtime: [
-      'Find the heap root maps and derived-run index for the matching resume PC.',
-      'If the run index is nonzero, visit heap-root registers in increasing runtime ID, then slots in decreasing signed displacement.',
-      'Consume one pair per base in that order. Resolve each pair’s indices in the same root dictionaries to find its derived register/slot locations.'
+      'Найти карты корней GC в куче и индекс последовательности для нужного PC возобновления.',
+      'Если индекс ненулевой, обойти сначала регистры корней GC в порядке возрастания идентификаторов среды выполнения, затем слоты в порядке убывания знакового смещения.',
+      'Считать по одной паре на базу в этом порядке. По индексам пары в тех же словарях корней найти регистры и слоты производных указателей.'
     ],
-    model: `// Logical input: DerivedPointer { FrameLocation base, derived; }.
-// Wire after line values; no explicit run lengths or base IDs.
+    model: `// Логические входные данные: DerivedPointer { FrameLocation base, derived; }.
+// В образе после номеров строк; длины последовательностей и идентификаторы баз не записываются.
 packed_uint32 pairCount;
 struct Pair { bits(regIndexWidth) reg; bits(slotIndexWidth) slot; };
 Pair pairs[pairCount];
 zero_bits until_byte_boundary;
 uint32_t readAheadZeros;`,
     encoding: [
-      { at: 'after line values', width: 'packed uint32', field: 'pairCount', meaning: 'Total number of pairs across runs, not number of runs.' },
-      { at: 'after pairCount', width: 'regIndexWidth + slotIndexWidth bits per pair', field: 'derivedPairs', meaning: 'Register index, then slot index, both one-based or zero. Use unpadded natural widths for the shared root dictionaries. Row-derived index i points to pairs[i−1].' },
-      { at: 'after last pair', width: '0–7 bits', field: 'end of partial byte', meaning: 'Unwritten high bits are zero; no packed padding-count field here.' },
-      { at: 'next byte boundary', width: '4 bytes', field: 'read-ahead padding', meaning: 'Four zero bytes for the runtime’s five-byte bit-reading window. Separate from any later alignment before the LSDA.' }
+      { at: 'после номеров строк', width: 'упакованный uint32', field: 'pairCount', meaning: 'Общее число пар во всех последовательностях, а не число последовательностей.' },
+      { at: 'после pairCount', width: 'regIndexWidth + slotIndexWidth бит на пару', field: 'derivedPairs', meaning: 'Индекс регистра, затем индекс слота. Оба начинаются с 1 или равны нулю. Используются естественные ширины общих словарей корней без заполнения. Индекс i в derived указывает на pairs[i−1].' },
+      { at: 'после последней пары', width: '0–7 бит', field: 'конец неполного байта', meaning: 'Неиспользованные старшие биты нулевые; упакованного счётчика заполнения здесь нет.' },
+      { at: 'следующая граница байта', width: '4 байта', field: 'запас для чтения вперёд', meaning: 'Четыре нулевых байта для пятибайтового окна, которым среда выполнения читает биты. Это не выравнивание перед LSDA.' }
     ],
     notes: [
-      'An empty logical derived list gives row index 0. When a list is present, every distinct heap root gets a pair, even if its derived set is empty. The writer rejects a base not in the heap map and omits the location when it equals the base itself.',
-      'Example: a row roots RBX, RDX, RBP−8 and RBP−40; only RBX has a derived location in RDI. For a run starting at index 3, consume pairs 3–6 for RDX, RBX, RBP−8, RBP−40 respectively. Only pair 4 has a nonzero register-map index; leaving out the empty pair for RDX would associate RDI with the wrong base.',
-      'One body producer records the hidden base parameter of a by-reference struct or tuple as a heap root and its argument address as derived. Independent stack addresses, when tracked, go in the stack-relocation columns instead.'
+      'При пустом списке производных указателей индекс строки равен 0. Если список задан, для каждого уникального корня GC в куче записывается пара, даже когда его набор производных указателей пуст. Сериализатор отклоняет базу, которой нет в карте кучи, и не записывает расположение указателя, если оно совпадает с базой.',
+      'Пример: в строке корни находятся в RBX, RDX, RBP−8 и RBP−40; только у RBX есть производный указатель в RDI. Если последовательность начинается с индекса 3, пары 3–6 относятся к RDX, RBX, RBP−8, RBP−40 соответственно. Только у пары 4 индекс карты регистров ненулевой. Если пропустить пустую пару для RDX, RDI будет сопоставлен не той базе.',
+      'Один из путей генерации тела записывает скрытый параметр базы структуры или кортежа, передаваемых по ссылке, как корень GC, а адрес аргумента — как производный указатель. Независимые адреса в стеке, если они отслеживаются, заносятся в столбцы для перемещения стека.'
     ],
     sources: [
       'src/Codegen/Metadata/StackMapEncoding.cpp:152',
@@ -361,38 +361,38 @@ uint32_t readAheadZeros;`,
   },
   {
     id: 'exception-lsda',
-    title: 'Exception LSDA and protected call sites',
-    status: 'Conditional · present when standalone records protected calls',
-    what: 'Language-specific data (LSDA) that links protected machine-code ranges to landing pads and catch actions. The standalone producer adds a range only for a call emitted with an exception handler.',
-    why: 'Normal outgoing-stack cleanup may be skipped on a throw. The runtime needs to identify the applicable handler and redirect execution to its landing pad, where the generated code restores RSP to the body frame position.',
+    title: 'LSDA для исключений и защищённые места вызова',
+    status: 'Условно · присутствует, если автономный JIT записал защищённые вызовы',
+    what: 'Данные, специфичные для языка (LSDA), связывают защищённые диапазоны машинного кода с точками входа в обработчики и действиями catch. Автономный JIT добавляет диапазон только для вызова с обработчиком исключений.',
+    why: 'При исключении обычная очистка слотов исходящих аргументов может не выполниться. Среда выполнения определяет нужный обработчик и передаёт управление в его точку входа, где сгенерированный код восстанавливает RSP до позиции кадра тела функции.',
     runtime: [
-      'Follow a nonzero LSDA rel32 from the descriptor; a zero reference means there is no local LSDA.',
-      'Subtract one from the saved PC, then subtract the function start. This places a call’s return PC back inside its [start, start+length) range.',
-      'Follow the action chain and test the thrown type against each catch type. A match selects the landing pad at entry + landingPad.',
-      'The generated landing pad resets RSP to RBP−frameSize before executing handler code.'
+      'Перейти из дескриптора по ненулевому смещению rel32 для LSDA. Нулевая ссылка означает, что локальной LSDA нет.',
+      'Вычесть единицу из сохранённого PC, а затем вычесть адрес начала функции. Так адрес возврата попадает обратно в диапазон вызова [start, start+length).',
+      'Пройти по цепочке действий и сопоставить тип исключения с каждым типом catch. При совпадении выбрать точку входа в обработчик по адресу entry + landingPad.',
+      'Сгенерированный код в точке входа в обработчик устанавливает RSP в RBP−frameSize перед выполнением кода обработчика.'
     ],
-    model: `// Logical range (not wire).
+    model: `// Логический диапазон, не формат хранения.
 struct ExceptionRange {
-    uint32_t begin, end;            // entry-relative, [begin,end)
+    uint32_t begin, end;            // от точки входа, [begin,end)
     optional<uint32_t> landingPad;
     CatchAction catches[];
 };
-// Wire interval, four consecutive ULEB128 values.
+// Диапазон в образе: четыре значения ULEB128 подряд.
 struct CallSite { uleb start, length, landingPad, action; };`,
     encoding: [
-      { at: '0', width: '1', field: 'landingPadEncoding', meaning: '0xff: omit a separate landing-pad base; use the managed entry.' },
-      { at: '1', width: '1', field: 'typeEncoding', meaning: '0x00: absolute eight-byte type pointers.' },
-      { at: '2', width: 'ULEB128', field: 'typeEndDisplacement', meaning: 'To the end of the type array, measured from just after this ULEB field, not from LSDA start or from the start of the pointer array.' },
-      { at: 'after typeEndDisplacement', width: '1 byte', field: 'callSiteEncoding', meaning: '0x01: each call-site field is ULEB128.' },
-      { at: 'after callSiteEncoding', width: 'ULEB128', field: 'callSiteBytes', meaning: 'Byte length of the call-site table, not a count of rows.' },
-      { at: 'after callSiteBytes, repeated to table end', width: '4 ULEB128s per site', field: 'start, length, landingPad, action', meaning: 'start = call offset from entry; length = end − start; landingPad = entry-relative offset or 0; action = one-based byte offset into the immediately following action table, or 0.' },
-      { at: 'after call-site table', width: 'variable', field: 'actions, padding, catch types', meaning: 'Action chains follow immediately. After zero padding, the reversed absolute pointer table ends at the advertised type end.' }
+      { at: '0', width: '1', field: 'landingPadEncoding', meaning: '0xff: отдельной базы для точек входа в обработчики нет; используется точка входа в управляемый код.' },
+      { at: '1', width: '1', field: 'typeEncoding', meaning: '0x00: абсолютные восьмибайтовые указатели на типы.' },
+      { at: '2', width: 'ULEB128', field: 'typeEndDisplacement', meaning: 'Смещение до конца массива типов от адреса сразу за этим полем ULEB, а не от начала LSDA или массива указателей.' },
+      { at: 'после typeEndDisplacement', width: '1 байт', field: 'callSiteEncoding', meaning: '0x01: каждое поле записи места вызова кодируется как ULEB128.' },
+      { at: 'после callSiteEncoding', width: 'ULEB128', field: 'callSiteBytes', meaning: 'Длина таблицы мест вызова в байтах, а не число строк.' },
+      { at: 'после callSiteBytes, повторяется до конца таблицы', width: '4 значения ULEB128 на место вызова', field: 'start, length, landingPad, action', meaning: 'start — смещение вызова от точки входа; length = end − start; landingPad — смещение от точки входа или 0; action — байтовое смещение с отсчётом от 1 в следующей непосредственно за ней таблице действий или 0.' },
+      { at: 'после таблицы мест вызова', width: 'переменная', field: 'действия, заполнение, типы catch', meaning: 'Сразу идут цепочки действий. За нулевым заполнением следует таблица абсолютных указателей в обратном порядке; она заканчивается по указанной границе массива типов.' }
     ],
     notes: [
-      'ULEB128 writes low seven-bit groups first; bit 7 means another byte follows. Each field ends at the first byte with bit 7 clear. The type-end displacement encoding is included when determining the final eight-byte alignment.',
-      'Production intervals cover the call instruction itself, not target loading or outgoing-stack cleanup. The range’s end is also the return PC recorded for a tracked call; EH range lookup and exact stack-map PC lookup have different keys. Protected intervals are nonempty, ordered and nonoverlapping.',
-      'Standalone emits a landing pad and a catch list for each recorded protected range. The serializer can also encode a range with no actions or no landing pad, but rejects actions without a landing pad.',
-      'RAISE_EXCEPTION calls CJ_MCC_ThrowException (exception in RDI) and emits ud2 if it returns. GET_EXCEPTION calls CJ_MCC_GetExceptionWrapper; the wrapper is not a managed root. BEGIN_CATCH calls CJ_MCC_PostThrowException with the supplied exception operand in RDI, then uses RAX; the latter call can itself have a handler.'
+      'ULEB128 записывает младшие группы по семь бит первыми. Установленный бит 7 означает, что дальше есть ещё байт. Поле заканчивается на первом байте со сброшенным битом 7. При окончательном выравнивании на восемь байт учитывается размер кодировки смещения до конца массива типов.',
+      'Сгенерированные диапазоны охватывают саму инструкцию вызова, но не загрузку адреса назначения или очистку слотов исходящих аргументов. Конец диапазона совпадает с адресом возврата, записанным для отслеживаемого вызова, но поиск диапазона EH и поиск точного PC в карте стека используют разные ключи. Защищённые диапазоны непусты, упорядочены и не пересекаются.',
+      'Автономный JIT генерирует точку входа в обработчик и список catch для каждого записанного защищённого диапазона. Сериализатор также может кодировать диапазон без действий или без точки входа в обработчик, но отклоняет действия без неё.',
+      'RAISE_EXCEPTION вызывает CJ_MCC_ThrowException (исключение в RDI) и генерирует ud2 на случай возврата. GET_EXCEPTION вызывает CJ_MCC_GetExceptionWrapper; обёртка не является управляемым корнем. BEGIN_CATCH вызывает CJ_MCC_PostThrowException с переданным операндом исключения в RDI, затем использует RAX; у последнего вызова может быть собственный обработчик.'
     ],
     sources: [
       'src/Codegen/Metadata/FunctionEncoding.cpp:85',
@@ -409,30 +409,30 @@ struct CallSite { uleb start, length, landingPad, action; };`,
   },
   {
     id: 'exception-actions-types',
-    title: 'Exception actions and catch-type table',
-    status: 'Conditional · embedded in the LSDA',
-    what: 'An action chain lists catch selectors in handler order. A selector names one runtime TypeInfo pointer or a null catch-all pointer in the LSDA’s reversed type array.',
-    why: 'The runtime can test the exceptional object against the catch clauses in order, and multiple clauses or ranges can refer to the same catch type without repeating its absolute pointer.',
+    title: 'Действия при исключениях и таблица типов catch',
+    status: 'Условно · в составе LSDA',
+    what: 'Цепочка действий перечисляет селекторы catch в порядке обработчиков. Селектор указывает на указатель TypeInfo среды выполнения или на нулевой указатель для перехвата любого типа в массиве типов LSDA, записанном в обратном порядке.',
+    why: 'Среда выполнения может проверять объект исключения по ветвям catch по порядку. Несколько ветвей или диапазонов могут ссылаться на один тип catch, не дублируя его абсолютный указатель.',
     runtime: [
-      'Locate the action table immediately after the call-site bytes. For a nonzero call-site action A, start at actionTable + A−1.',
-      'Read the selector and load the little-endian pointer at typeEnd−8×selector. A null pointer denotes catch-all.',
-      'Interpret the next delta at the byte after the selector. Zero ends the chain; otherwise add the delta to the start address of that delta field.'
+      'Найти таблицу действий сразу за байтами таблицы мест вызова. Для ненулевого значения action A начать с actionTable + A−1.',
+      'Прочитать селектор и загрузить указатель по адресу typeEnd−8×selector, младший байт первым. Нулевой указатель означает перехват любого типа.',
+      'Прочитать смещение до следующего действия с байта после селектора. Ноль завершает цепочку; иначе прибавить смещение к начальному адресу самого поля смещения.'
     ],
-    model: `// Logical table: ordered ranges + catchTypes[], indexed from 1.
-// Wire action:
+    model: `// Логическая таблица: упорядоченные диапазоны + catchTypes[], индексы с 1.
+// Действие в образе:
 struct Action { uint8_t selector; sleb128 nextDelta; };
-// Wire tail, after actions and zero alignment padding:
-le_u64 catchTypesReversed[];       // typeEnd is one past the last pointer`,
+// Конец образа LSDA после действий и нулевого заполнения для выравнивания:
+le_u64 catchTypesReversed[];       // typeEnd указывает сразу за последним указателем`,
     encoding: [
-      { at: 'action start +0 byte', width: '1 byte', field: 'selector', meaning: 'Raw unsigned byte, not a LEB field. Selectors range from 1 to catch-type count (at most 255).' },
-      { at: 'action start +1 byte', width: '1 byte as emitted', field: 'nextDelta', meaning: 'SLEB128 00 at the end of a chain or 01 to reach the next selector one byte after this delta’s start.' },
-      { at: 'after all actions', width: 'variable bytes', field: 'zero padding', meaning: 'Let e be the type-end displacement including padding. Add zero bytes until (2 + ULEB128 byte width of e + e) is a multiple of 8. Both typeEnd and the start of the eight-byte pointer table are then aligned.' },
-      { at: 'typeEnd − 8×selector', width: '8 bytes per type', field: 'catch type pointer', meaning: 'Absolute little-endian TypeInfo pointer; zero denotes catch-all. Selector 1 is the last eight-byte word before typeEnd.' }
+      { at: 'начало действия +0 байт', width: '1 байт', field: 'selector', meaning: 'Обычный беззнаковый байт, не поле LEB. Селекторы нумеруются от 1 до числа типов catch (не более 255).' },
+      { at: 'начало действия +1 байт', width: '1 байт в сгенерированных данных', field: 'nextDelta', meaning: 'SLEB128: 00 в конце цепочки или 01, чтобы перейти к следующему селектору на один байт вперёд от начала поля смещения.' },
+      { at: 'после всех действий', width: 'переменное число байт', field: 'нулевое заполнение', meaning: 'Пусть e — смещение до конца массива типов с учётом заполнения. Нулевые байты добавляются, пока (2 + длина ULEB128 для e в байтах + e) не станет кратно 8. Тогда и typeEnd, и начало таблицы восьмибайтовых указателей будут выровнены.' },
+      { at: 'typeEnd − 8×selector', width: '8 байт на тип', field: 'указатель на тип catch', meaning: 'Абсолютный указатель TypeInfo, младший байт первым; ноль означает перехват любого типа. Селектор 1 соответствует последнему восьмибайтовому слову перед typeEnd.' }
     ],
     notes: [
-      'Exception emission interns catch selectors by resolved TypeInfo address and reuses a handler’s ordered catch list across sites. The serializer still emits action bytes per range; type pointers themselves appear once per selector in the reversed array. An empty handler type list becomes a single catch-all clause.',
-      'The serializer can resolve local TypeRef indices from a supplied address list; standalone emission resolves each catch type through the runtime before serialization, so its LSDA carries absolute addresses directly.',
-      'Worked LSDA: one range [0x10,0x15), landing pad 0x28, selector 1 typed then selector 2 catch-all. Hex bytes begin ff 00 1d 01 04 | 10 05 28 01 | 01 01 02 00 | 00 00 00. The single call site claims four bytes; action 1 starts at byte 9. Delta 1 at byte 10 advances to selector 2 at byte 11, whose delta is 0. The type array begins at byte 16 with a zero pointer (selector 2), then the typed pointer at byte 24 (selector 1). The advertised type end is byte 3 + 0x1d = 32.'
+      'Генератор исключений переиспользует селекторы catch по разрешённому адресу TypeInfo и один и тот же упорядоченный список catch обработчика для разных мест вызова. Сериализатор всё равно записывает байты действий для каждого диапазона; сами указатели на типы встречаются по одному на селектор в массиве обратного порядка. Пустой список типов обработчика превращается в одну ветвь перехвата любого типа.',
+      'Сериализатор может разрешать локальные индексы TypeRef по переданному списку адресов. Автономный JIT разрешает каждый тип catch через среду выполнения до сериализации, поэтому его LSDA сразу содержит абсолютные адреса.',
+      'Пример LSDA: один диапазон [0x10,0x15), точка входа в обработчик 0x28, селектор 1 для конкретного типа, затем селектор 2 для любого типа. Первые байты в шестнадцатеричном виде: ff 00 1d 01 04 | 10 05 28 01 | 01 01 02 00 | 00 00 00. Единственная запись места вызова занимает четыре байта; действие 1 начинается с байта 9. Смещение 1 в байте 10 ведёт к селектору 2 в байте 11, смещение которого равно 0. Массив типов начинается с байта 16, где лежит нулевой указатель (селектор 2); далее с байта 24 идёт указатель на конкретный тип (селектор 1). Указанный конец массива: байт 3 + 0x1d = 32.'
     ],
     sources: [
       'src/Codegen/Metadata/ExceptionEmission.cpp:21',

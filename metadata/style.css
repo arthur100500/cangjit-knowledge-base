@@ -17,35 +17,42 @@ button, input, select { font: inherit; color: inherit; }
 button, input[type="search"], select { background: var(--raised); border: 1px solid var(--line); border-radius: .4rem; }
 button, select { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-code, pre, .eyebrow, .brand, .badge, .hex-dump, .byte-strip { font-family: var(--mono); }
+code, pre, .badge, .hex-dump, .byte-strip { font-family: var(--mono); }
 code { overflow-wrap: anywhere; }
 pre { margin: 0; font-size: .88rem; line-height: 1.55; overflow: auto; }
 h1, h2, h3 { line-height: 1.13; margin: 0 0 .65rem; }
-h1 { font-size: clamp(2.7rem, 8vw, 5.2rem); letter-spacing: -.075em; }
-h2 { font-size: clamp(1.7rem, 5vw, 2.45rem); letter-spacing: -.035em; }
-h3 { font-size: 1.5rem; }
-p { margin: .4rem 0 .9rem; }
-.shell { width: min(100% - 2rem, 90rem); margin: auto; display: grid; grid-template-columns: minmax(12rem, 14rem) minmax(0, 1fr); gap: clamp(1rem, 4vw, 4rem); }
-.sidebar { align-self: start; position: sticky; top: 0; max-height: 100dvh; overflow: auto; padding: 1.75rem .7rem 1.5rem .15rem; }
-.brand { display: block; color: var(--ink); font-weight: 850; text-decoration: none; font-size: 1.2rem; }
-.brand span, .eyebrow { color: var(--accent); }
-.brand small { display: block; color: var(--muted); font: .85rem system-ui; }
-.search { display: block; margin: 1.3rem 0; font-size: .85rem; }
-.search input { display: block; width: 100%; padding: .35rem .5rem; margin-top: .3rem; }
-.search-status { font-size: .85rem; }
-nav a { display: block; font-size: .88rem; text-decoration: none; padding: .22rem .35rem; }
-nav a:hover, nav a:focus-visible { background: var(--raised); }
-nav h2 { margin: 1rem 0 .25rem; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-main { min-width: 0; padding: 2.8rem 0 2rem; }
-.hero { padding: clamp(1.15rem, 4vw, 3rem); background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; }
-.eyebrow { text-transform: uppercase; font-size: .8rem; letter-spacing: .12em; font-weight: 650; }
-.intro { font-size: 1.16rem; max-width: 56ch; }
-.routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; margin: 1.4rem 0; }
-.routes a { padding: 1rem; border: 1px solid var(--line); border-radius: .6rem; text-decoration: none; background: var(--raised); }
-.routes strong, .routes span { display: block; }
-.routes strong { color: var(--ink); font-size: 1.25rem; }
-.routes span, .muted, footer { color: var(--muted); }
-section { margin-top: 3.4rem; }
+h1 { font-size: clamp(2rem, 6vw, 3rem); letter-spacing: -.045em; }
+h2 { font-size: clamp(1.45rem, 4vw, 1.9rem); letter-spacing: -.025em; }
+h3 { font-size: 1.25rem; }
+p { margin: .4rem 0 .85rem; }
+main { width: min(100% - 2rem, 64rem); margin: auto; padding: 2rem 0; }
+header p { max-width: 65ch; }
+.muted, footer, .example-note { color: var(--muted); }
+.contents { margin-block: 1.5rem; }
+.contents h2 { font-size: 1rem; letter-spacing: normal; }
+.contents ol { margin: 0; padding-inline-start: 1.6em; }
+section { margin-top: 2.5rem; }
+.lookup { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.8rem; list-style: none; padding: 0; margin: 1rem 0 .6rem; }
+.lookup > li { position: relative; min-width: 0; padding: .8rem; background: var(--paper); border: 1px solid var(--line); border-radius: .5rem; }
+.lookup > li:not(:last-child)::after {
+  content: "→" / ""; position: absolute; inset-inline-start: 100%; top: 50%; width: 1.8rem;
+  transform: translateY(-50%); text-align: center; color: var(--accent); font-size: 1.25rem;
+}
+.lookup h3 { font-size: 1rem; }
+.lookup pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lookup mark, .memory .read-slot { color: var(--accent); background: var(--raised); }
+.lookup p { font-size: .875rem; margin: .55rem 0 0; }
+.memory { margin: 0; border: 1px solid var(--line); border-radius: .3rem; overflow: hidden; font-size: .875rem; }
+.memory div { display: grid; grid-template-columns: 7em 1fr; gap: .3em; padding: .2em .4em; }
+.memory div + div { border-top: 1px solid var(--line); }
+.memory dd { margin: 0; }
+.example-note { font-size: .875rem; }
+.search { display: block; margin: .75rem 0; font-size: .875rem; }
+.search input { display: block; width: min(100%, 20rem); padding: .35rem .5rem; margin-top: .3rem; }
+.search-status, #toc { font-size: .875rem; }
+#record-index > summary { cursor: pointer; color: var(--accent); }
+#toc a { display: block; }
+#toc h2 { margin: .9rem 0 .2rem; font-size: 1rem; letter-spacing: normal; }
 .panel, .record { background: var(--paper); border: 1px solid var(--line); border-radius: .8rem; padding: clamp(.85rem, 2.5vw, 1.45rem); }
 .record { margin: 1rem 0; }
 .record-details > summary { cursor: pointer; color: var(--accent); }
@@ -89,19 +96,19 @@ footer { margin: 2rem 0 0; font-size: .85rem; }
 .skip { position: absolute; top: -10rem; left: 1rem; padding: .5rem; background: var(--paper); z-index: 1; }
 .skip:focus { top: .5rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 52rem) {
-  .shell { display: block; }
-  .sidebar { position: static; max-height: none; padding: 1rem 0 0; }
-  nav { display: flex; flex-wrap: wrap; gap: .2rem .3rem; align-items: baseline; }
-  nav h2 { width: 100%; }
-  .search { margin: .75rem 0; }
-  main { padding-top: 1.1rem; }
+@media (max-width: 47rem) {
+  main { padding-top: 1rem; }
+  .lookup { grid-template-columns: 1fr; }
+  .lookup > li:not(:last-child)::after {
+    content: "↓" / ""; inset-inline-start: 0; top: 100%; width: 100%;
+    line-height: 1.8rem; transform: none;
+  }
 }
 @media (max-width: 38rem) { .lab-view { grid-template-columns: 1fr; } .field-list { max-height: 10rem; } }
 @media print {
   :root { color-scheme: light; --bg: white; --paper: white; --raised: #eee; --ink: black; --muted: #444; --line: #bbb; --accent: #064; }
-  .shell { display: block; width: auto; }
-  .sidebar, .skip, .byte-strip { display: none; }
+  main { width: auto; }
+  #record-index, .skip, .byte-strip { display: none; }
   .record { break-before: auto; }
   h2, h3, h4 { break-after: avoid; }
 }

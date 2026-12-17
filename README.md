@@ -13,10 +13,10 @@ gates, build via `./build.sh`, examples verification).
 - `ai-issues/` — open issues and proposals; `NNN-name.md`, one file per issue.
 - `arch/` — accepted architecture decisions.
 - `tasks.json` — task board (dashboard input; dashboard source in `dashboard/`).
-- [`metadata/`](metadata/index.html) — interactive Metadata Atlas for the standalone
-  backend: runtime lookup paths, C-like record models, byte layouts, and a bit inspector.
-  Open `metadata/index.html` directly; no server or build is needed. The dashboard
-  also publishes it as **Metadata Atlas** under Knowledge.
+- [`metadata/`](metadata/index.html) — Russian-language atlas for the standalone
+  backend: two visual lookup examples, a byte inspector, and a record reference.
+  Open `metadata/index.html` directly, or select **Атлас метаданных** under Knowledge
+  on the dashboard.
 
 ## Knowledge compaction (2026-11-24)
 

@@ -1,529 +1,529 @@
 globalThis.typeMetadataRecords = [
   {
     id: 'module-image',
-    title: 'Module publication and pointer fixups',
-    status: 'Active for local classes and interfaces; other record families are serializer-only',
-    what: 'A writable process-local buffer holding native records and their payloads. ModuleMetadata is a logical input, not a byte header, loader registration record, or relocatable file format.',
-    why: 'Local TypeInfo and dispatch records can refer to each other before their final addresses are known. Using the native layout lets JIT code and runtime helpers use those records alongside types already provided by the SDK.',
+    title: 'Публикация модуля и коррекция указателей',
+    status: 'Используется для локальных классов и интерфейсов; остальные семейства записей поддерживает только сериализатор',
+    what: 'Доступный для записи буфер в памяти процесса, содержащий нативные записи и их полезные нагрузки. ModuleMetadata — логические входные данные, а не двоичный заголовок, регистрационная запись загрузчика или перемещаемый файловый формат.',
+    why: 'Локальные записи TypeInfo и записи диспетчеризации могут ссылаться друг на друга до определения окончательных адресов. Нативная раскладка позволяет JIT-коду и вспомогательным функциям среды выполнения использовать эти записи наряду с типами из SDK.',
     runtime: [
-      'Runner calls PublishClasses before materializing main.',
-      'Resolve candidate payloads, field types, superclasses, and interfaces. Propagate rejection through local dependencies, then compact the surviving local indices.',
-      'Build local TypeInfo and inner ExtensionData, reserve the native records, then write their payloads.',
-      'Fix each local absolute pointer to final buffer base + target offset; keep the image writable and at that address.',
-      'Patch Option<Class> field-type slots to runtime-created instance types, then call TypeInfo::GetUUID() for every emitted TypeInfo.'
+      'Runner вызывает PublishClasses до материализации main.',
+      'Разрешить полезные нагрузки и типы полей кандидатов, их суперклассы и интерфейсы. Исключить записи, зависящие от отклонённых локальных записей, затем перенумеровать оставшиеся локальные индексы без пропусков.',
+      'Построить локальные TypeInfo и внутренние ExtensionData, зарезервировать место под нативные записи, затем записать их полезные нагрузки.',
+      'Заменить каждый локальный абсолютный указатель на сумму окончательного базового адреса буфера и целевого смещения. Образ должен оставаться доступным для записи по этому адресу.',
+      'Заменить значения в ячейках типов полей Option<Class> на адреса экземпляров типа, созданных средой выполнения, затем вызвать TypeInfo::GetUUID() для каждого записанного TypeInfo.'
     ],
-    model: 'Logical: ModuleMetadata { TypeInfo types[]; TypeTemplate templates[]; ExtensionData extensions[]; /* other records and lists */ };\nLogical: TypeRef = LocalTypeIndex | RuntimeTypeAddress;\nLogical: TemplateRef = LocalTemplateIndex | RuntimeTemplateAddress;\nNative image: aligned native records and payloads, no top-level header.\nNative fixup: (field_offset, target_offset) -> u64(base + target_offset).',
+    model: 'Логический формат: ModuleMetadata { TypeInfo types[]; TypeTemplate templates[]; ExtensionData extensions[]; /* другие записи и списки */ };\nЛогический формат: TypeRef = LocalTypeIndex | RuntimeTypeAddress;\nЛогический формат: TemplateRef = LocalTemplateIndex | RuntimeTemplateAddress;\nНативный образ: выровненные нативные записи и полезные нагрузки без общего заголовка.\nКоррекция нативного указателя: (field_offset, target_offset) -> u64(base + target_offset).',
     encoding: [
-      { at: '1: records first', width: '96 × T, 64 × G, 40 × E bytes', field: 'TypeInfo → TypeTemplate → ExtensionData', meaning: 'Zero-filled arrays reserved in that order, aligned to 16, 16, and 8 bytes respectively.' },
-      { at: '2: record payloads', width: 'variable', field: 'Extension → template → type payloads', meaning: 'Write extension tables, then template reflection and payloads, then concrete type reflection and payloads, each in input vector order.' },
-      { at: '3: trailing record families', width: 'variable', field: 'TypeExt → PackageInfo', meaning: 'Write TypeExt records, then packages and their reflection payloads.' }
+      { at: '1: сначала записи', width: '96 × T, 64 × G, 40 × E байт', field: 'TypeInfo → TypeTemplate → ExtensionData', meaning: 'Заполненные нулями массивы резервируются в этом порядке, с выравниванием по 16, 16 и 8 байтам соответственно.' },
+      { at: '2: полезные нагрузки записей', width: 'переменная', field: 'Полезные нагрузки расширений → шаблонов → типов', meaning: 'Сначала записываются таблицы расширений, затем рефлексия и полезные нагрузки шаблонов, затем рефлексия и полезные нагрузки конкретных типов; в каждом случае сохраняется порядок входного вектора.' },
+      { at: '3: оставшиеся семейства записей', width: 'переменная', field: 'TypeExt → PackageInfo', meaning: 'Записываются записи TypeExt, затем пакеты и их данные рефлексии.' }
     ],
     notes: [
-      'All offsets below are bytes unless explicitly labeled as bits. Fixed-width encoded integers and references are little-endian. abs64 means an absolute 8-byte address; rel64 is signed target − address of that reference field, not target − record start. Absent optional references are zero.',
-      'Local indices become offsets in the appropriate array and are queued for absolute fixup. Nonzero external runtime addresses are written unchanged. Relative references are written directly and may point backward.',
-      'Metadata strings are NUL-terminated (embedded NUL is rejected). Pointer arrays use packed 8-byte words; only explicitly terminated arrays end in a null word. Reservations and alignment padding start zero.',
-      'Publication selects nongeneric classes/interfaces with supported layouts and dependencies. Local-region types, auto-env types, finalizers, and unsupported parents are excluded. Outside the local set, only core Object is an eligible superclass; supported imported field and interface types can still be resolved natively.',
-      'ResolveClass returns the retained emitted pointer for a published local class, rejects a known unsupported local class, and defers imported classes to native package loading and mangled-name TypeInfo lookup. Imported native package initialization is handled by LoadCJLibraryWithInit, not by this image.',
-      'The buffer belongs to CangjieRuntime and must not grow or relocate after fixup. Runtime shutdown precedes release of the local image and imported package metadata. GetUUID is the publication handoff in this path; the JIT does not issue a bulk module-registration call.'
+      'Все смещения ниже указаны в байтах, если явно не сказано, что это биты. Целые числа и ссылки фиксированной ширины хранятся в порядке little-endian. abs64 — абсолютный 8-байтовый адрес; rel64 — знаковая разность между целевым адресом и адресом самого поля ссылки, а не началом записи. Отсутствующие необязательные ссылки равны нулю.',
+      'Локальные индексы преобразуются в смещения в соответствующем массиве и ставятся в очередь на коррекцию абсолютных указателей. Ненулевые внешние адреса среды выполнения записываются без изменений. Относительные ссылки записываются сразу и могут указывать назад.',
+      'Строки метаданных завершаются NUL (NUL внутри строки недопустим). Массивы указателей состоят из плотно упакованных 8-байтовых слов; нулевое слово добавляется только к массивам с явным признаком конца. Зарезервированные области и байты выравнивания изначально нулевые.',
+      'Публикуются необобщённые классы и интерфейсы с поддерживаемыми раскладками и зависимостями. Типы локальных регионов, типы auto-env, финализаторы и неподдерживаемые родительские типы исключаются. За пределами локального набора суперклассом может быть только Object из core; поддерживаемые импортируемые типы полей и интерфейсов по-прежнему разрешаются нативными средствами.',
+      'ResolveClass возвращает сохранённый указатель на опубликованный локальный класс, отклоняет заведомо неподдерживаемый локальный класс, а для импортируемых классов использует нативную загрузку пакета и поиск TypeInfo по декорированному имени. Импортируемые нативные пакеты инициализирует LoadCJLibraryWithInit, а не этот образ.',
+      'Буфер принадлежит CangjieRuntime и после коррекции указателей не должен расти или перемещаться. Среда выполнения завершается до освобождения локального образа и метаданных импортированных пакетов. В этом сценарии публикация завершается вызовом GetUUID; JIT не вызывает массовую регистрацию модуля.'
     ],
     sources: ['src/Codegen/Metadata/ModuleEncoding.cpp:17', 'src/Codegen/Metadata/NativeEncoding.h:29', 'src/Codegen/Metadata/References.h:8', 'src/Runtime/CangjieRuntime.cpp:50', 'src/Runtime/CangjieRuntime.cpp:379', 'src/Runtime/CangjieRuntime.cpp:385', 'src/Runtime/NativePackageLoader.cpp:70', 'src/Runtime/NativePackageLoader.cpp:116', 'src/Codegen/Runner.cpp:19', 'src/Utils/BinaryUtils.h:62']
   },
   {
     id: 'module-output-lists',
-    title: 'Out-of-band module lists',
-    status: 'Type address list active; other lists serializer-only in standalone',
-    what: 'The serializer returns host-side vectors separate from the byte buffer: record addresses, selected extensions, generic-instance address lists, static root slots, initializer entries, and detached function metadata.',
-    why: 'A caller can find records and collect potential registration inputs without scanning the native image. Returning a list does not itself register it with the runtime.',
+    title: 'Внебуферные списки модуля',
+    status: 'Используется список адресов типов; прочие списки в автономном JIT поддерживает только сериализатор',
+    what: 'Сериализатор возвращает отдельные от байтового буфера векторы на стороне вызывающего кода: адреса записей, выбранные расширения, списки адресов экземпляров обобщённых типов, ячейки статических корней, точки входа инициализаторов и отдельно хранящиеся метаданные функций.',
+    why: 'Вызывающий код может находить записи и собирать данные для возможной регистрации, не сканируя нативный образ. Возврат списка сам по себе не регистрирует его в среде выполнения.',
     runtime: [
-      'Finish absolute image fixups, then turn record offsets and local indices into addresses for the return vectors.',
-      'Standalone PublishClasses submits only its local concrete TypeInfo and inner ExtensionData inputs, then uses the returned type addresses for Option patching, UUID calls, and local lookups.',
-      'There is no standalone handoff of the other lists to a module registrar; executable function descriptors use separate function publication.'
+      'Завершить коррекцию абсолютных указателей в образе, затем преобразовать смещения записей и локальные индексы в адреса для возвращаемых векторов.',
+      'В автономном JIT PublishClasses передаёт только локальные конкретные TypeInfo и внутренние ExtensionData, а возвращённые адреса типов использует для коррекции Option, вызовов GetUUID и поиска локальных типов.',
+      'Остальные списки в автономном JIT не передаются регистратору модулей; дескрипторы исполняемых функций публикуются отдельно.'
     ],
-    model: 'Out of band (host-side, not encoded): NativeModuleMetadata { vector<address> types, templates, outerExtensions, typeExtensions, staticGenericInstances, reflectionGenericInstances, packages, rootSlots; vector<CodeAddress> initializers; vector<NativeFunctionMetadata> functions; /* private byte buffer */ };\nNativeFunctionMetadata { CodeAddress entry; vector<u8> descriptor; };',
+    model: 'Отдельно от образа (на стороне вызывающего кода, не кодируется): NativeModuleMetadata { vector<address> types, templates, outerExtensions, typeExtensions, staticGenericInstances, reflectionGenericInstances, packages, rootSlots; vector<CodeAddress> initializers; vector<NativeFunctionMetadata> functions; /* закрытый байтовый буфер */ };\nNativeFunctionMetadata { CodeAddress entry; vector<u8> descriptor; };',
     encoding: [
-      { at: 'types / templates', width: 'one address per record', field: 'Concrete / template records', meaning: 'Final base plus the reserved offset, in input order within each family.' },
-      { at: 'outerExtensions', width: 'one address per selected index', field: 'Selected ExtensionData', meaning: 'Resolves indices into the extension array; does not list every inner extension.' },
-      { at: 'typeExtensions / packages', width: 'one address per record', field: 'TypeExt / PackageInfo', meaning: 'Final base plus record offset, in input order.' },
-      { at: 'staticGenericInstances / reflectionGenericInstances', width: 'one address per index', field: 'Two independent concrete-instance lists', meaning: 'Each local index looks up an entry in the published type address vector.' },
-      { at: 'rootSlots', width: 'one address per slot', field: 'Static reference storage', meaning: 'Each address must be nonzero and 8-byte aligned. It is the writable slot address, not the reference value stored in it.' },
-      { at: 'initializers', width: 'one code address per entry', field: 'Initializer sequence', meaning: 'Copied in invocation order; the serializer does not call the addresses.' },
-      { at: 'functions', width: 'entry + variable bytes per function', field: 'Detached descriptor', meaning: 'Serialized with the selected stack-growth mode and resolved local type address vector, but not installed at the entry by this path.' }
+      { at: 'types / templates', width: 'один адрес на запись', field: 'Записи конкретных типов и шаблонов', meaning: 'Окончательный базовый адрес плюс зарезервированное смещение, во входном порядке внутри каждого семейства.' },
+      { at: 'outerExtensions', width: 'один адрес на выбранный индекс', field: 'Выбранные ExtensionData', meaning: 'Индексы разрешаются в адреса элементов массива расширений; не все внутренние расширения попадают в список.' },
+      { at: 'typeExtensions / packages', width: 'один адрес на запись', field: 'TypeExt / PackageInfo', meaning: 'Окончательный базовый адрес плюс смещение записи, во входном порядке.' },
+      { at: 'staticGenericInstances / reflectionGenericInstances', width: 'один адрес на индекс', field: 'Два независимых списка конкретных экземпляров', meaning: 'По каждому локальному индексу выбирается элемент вектора адресов опубликованных типов.' },
+      { at: 'rootSlots', width: 'один адрес на ячейку', field: 'Статическое хранилище ссылок', meaning: 'Каждый адрес должен быть ненулевым и выровненным по 8 байтам. Это адрес доступной для записи ячейки, а не сохранённое в ней значение ссылки.' },
+      { at: 'initializers', width: 'один адрес кода на элемент', field: 'Последовательность инициализаторов', meaning: 'Копируется в порядке вызова; сериализатор сам не вызывает код по этим адресам.' },
+      { at: 'functions', width: 'точка входа + переменное число байт на функцию', field: 'Отдельно сериализованный дескриптор', meaning: 'Сериализуется с учётом выбранного режима роста стека и разрешённых адресов локальных типов, но в этом сценарии не устанавливается по точке входа.' }
     ],
     notes: [
-      'A detached descriptor would need to be copied to writable storage within rel32 reach of entry − 4, with a link installed separately. Actual standalone functions put that link and their descriptor in the AsmJit image.',
-      'Native package initialization is distinct from the serializer’s initializer vector. Inner extension lists are reached through TypeInfo or TypeTemplate, not registered through the outer-extension vector.'
+      'Отдельно сериализованный дескриптор нужно было бы скопировать в доступную для записи память в пределах досягаемости rel32 от entry − 4, а ссылку установить отдельно. У функций автономного JIT и ссылка, и дескриптор находятся в образе AsmJit.',
+      'Инициализация нативного пакета не связана с вектором инициализаторов сериализатора. Списки внутренних расширений доступны через TypeInfo или TypeTemplate, а не регистрируются через вектор внешних расширений.'
     ],
     sources: ['src/Codegen/Metadata/ModuleMetadata.h:10', 'src/Codegen/Metadata/ModuleEncoding.cpp:75', 'src/Runtime/CangjieRuntime.cpp:425', 'src/Codegen/Function/PublishFunction.cpp:7']
   },
   {
     id: 'type-info',
-    title: 'TypeInfo — concrete type',
-    status: 'Active for supported local classes and interfaces; additional fields are serializer capabilities',
-    what: 'A 96-byte concrete type descriptor, aligned to 16 bytes, that describes an instance payload (or an element for an array kind), its references, fields, and type relationships.',
-    why: 'The runtime needs a native type identity and payload size for allocation, the collector needs reference locations, and generated class dispatch uses the inner-extension list.',
+    title: 'TypeInfo — конкретный тип',
+    status: 'Используется для поддерживаемых локальных классов и интерфейсов; дополнительные поля поддерживает сериализатор',
+    what: '96-байтовый дескриптор конкретного типа с выравниванием по 16 байтам. Описывает полезную нагрузку экземпляра (или элемент для типа массива), его ссылки, поля и связи между типами.',
+    why: 'Среде выполнения нужны идентификатор нативного типа и размер полезной нагрузки для выделения памяти, сборщику мусора — расположение ссылок, а сгенерированный код диспетчеризации классов использует список внутренних расширений.',
     runtime: [
-      'Build the size, alignment, field offsets, reference offsets, and superclass from the supported CHIR layout.',
-      'Serialize the TypeInfo and its payload arrays, resolve local addresses, and patch Option<Class> field entries.',
-      'Hand each address to TypeInfo::GetUUID(). Class allocation resolves a TypeInfo and calls CJ_MCC_NewObject with align8(runtime instance payload size) + 8 for the object header.',
-      'Class virtual calls read the receiver’s TypeInfo and follow its inner extension list; native imported types enter through runtime lookup instead of serialization.'
+      'Определить размер, выравнивание, смещения полей и ссылок, а также суперкласс по поддерживаемой раскладке CHIR.',
+      'Сериализовать TypeInfo и его массивы данных, разрешить локальные адреса и скорректировать записи типов полей Option<Class>.',
+      'Передать каждый адрес в TypeInfo::GetUUID(). При выделении объекта разрешается TypeInfo и вызывается CJ_MCC_NewObject с размером align8(размер полезной нагрузки экземпляра в среде выполнения) + 8, где 8 — размер заголовка объекта.',
+      'Виртуальные вызовы методов класса читают TypeInfo объекта-получателя и обращаются к его списку внутренних расширений. Импортированные нативные типы находятся через среду выполнения, а не сериализуются.'
     ],
-    model: 'Logical: TypeInfo { name; kind; flags; size; alignment; GcLayout refs; FieldLayout fields[]; TypeRef args[]; optional sourceGeneric, finalizer, superclass, componentType; ExtensionIndex inner[]; optional reflection; };\nNative: TypeInfo { abs64 name; u8 kind, flags; u16 fields; u32 size; u64 gc; u32 uuid; u8 alignment; i8 args; u16 inherited; abs64 offsets, genericOrFinalizer, arguments, fieldTypes, superOrComponent, innerExtensions, mtable, reflection; };',
+    model: 'Логический формат: TypeInfo { name; kind; flags; size; alignment; GcLayout refs; FieldLayout fields[]; TypeRef args[]; optional sourceGeneric, finalizer, superclass, componentType; ExtensionIndex inner[]; optional reflection; };\nНативный формат: TypeInfo { abs64 name; u8 kind, flags; u16 fields; u32 size; u64 gc; u32 uuid; u8 alignment; i8 args; u16 inherited; abs64 offsets, genericOrFinalizer, arguments, fieldTypes, superOrComponent, innerExtensions, mtable, reflection; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'abs64 to NUL-terminated type name.' },
-      { at: '8', width: '1', field: 'Kind', meaning: 'u8 runtime kind; local class 0x80, interface 0x81.' },
-      { at: '9', width: '1', field: 'Flags', meaning: 'u8; the local producer sets 0x01 for a payload with reference fields, otherwise zero.' },
-      { at: '10', width: '2', field: 'Field count', meaning: 'u16 count of physical fields; sizes both field arrays.' },
-      { at: '12', width: '4', field: 'Size', meaning: 'u32 instance payload bytes, or element bytes for an array kind. No object header in this size.' },
-      { at: '16', width: '8', field: 'GC layout word', meaning: 'Zero, tagged inline bitmap, or absolute pointer to the external bitmap.' },
-      { at: '24', width: '4', field: 'UUID', meaning: 'Runtime-owned; the writer leaves it zero.' },
-      { at: '28', width: '1', field: 'Alignment', meaning: 'u8 nonzero power of two.' },
-      { at: '29', width: '1', field: 'Type-argument count', meaning: 'i8, so the writer accepts counts 0–127.' },
-      { at: '30', width: '2', field: 'Inherited extension count', meaning: 'u16 length of the inherited prefix in the inner list; at most list length and less than 0x4000.' },
-      { at: '32', width: '8', field: 'Field offsets', meaning: 'abs64 to a 4-byte-aligned array of u32 payload-relative offsets, or zero when absent.' },
-      { at: '40', width: '8', field: 'Source generic or finalizer', meaning: 'abs64 to the originating TypeTemplate or finalizer entry; they are mutually exclusive.' },
-      { at: '48', width: '8', field: 'Type arguments', meaning: 'abs64 to an array of absolute TypeInfo pointers, or zero when empty.' },
-      { at: '56', width: '8', field: 'Field types', meaning: 'abs64 to an array of absolute TypeInfo pointers, one per field; Option patching changes individual array slots.' },
-      { at: '64', width: '8', field: 'Superclass or component type', meaning: 'abs64 to TypeInfo; the same word cannot hold both.' },
-      { at: '72', width: '8', field: 'Inner extensions', meaning: 'abs64 to an array of absolute ExtensionData pointers with a trailing null, or zero when empty.' },
-      { at: '80', width: '8', field: 'Runtime method table', meaning: 'Runtime-owned; the writer leaves it zero.' },
-      { at: '88', width: '8', field: 'Reflection', meaning: 'abs64 to ordinary reflection or EnumInfo, or zero.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'abs64 на имя типа, завершающееся NUL.' },
+      { at: '8', width: '1', field: 'Вид', meaning: 'Вид типа в среде выполнения (u8): локальный класс — 0x80, интерфейс — 0x81.' },
+      { at: '9', width: '1', field: 'Флаги', meaning: 'u8; при формировании локальных записей устанавливается 0x01, если в полезной нагрузке есть ссылочные поля, иначе ноль.' },
+      { at: '10', width: '2', field: 'Число полей', meaning: 'Число физических полей (u16); задаёт длину обоих массивов полей.' },
+      { at: '12', width: '4', field: 'Размер', meaning: 'Размер полезной нагрузки экземпляра или элемента массива в байтах (u32). Заголовок объекта не входит в этот размер.' },
+      { at: '16', width: '8', field: 'Слово раскладки GC', meaning: 'Ноль, встроенная битовая карта с тегом или абсолютный указатель на внешнюю битовую карту.' },
+      { at: '24', width: '4', field: 'UUID', meaning: 'Заполняется средой выполнения; сериализатор оставляет ноль.' },
+      { at: '28', width: '1', field: 'Выравнивание', meaning: 'Ненулевая степень двойки (u8).' },
+      { at: '29', width: '1', field: 'Число аргументов типа', meaning: 'Значение i8; сериализатор принимает числа от 0 до 127.' },
+      { at: '30', width: '2', field: 'Число унаследованных расширений', meaning: 'Длина унаследованного префикса внутреннего списка (u16); не больше длины списка и меньше 0x4000.' },
+      { at: '32', width: '8', field: 'Смещения полей', meaning: 'abs64 на массив смещений u32 от начала полезной нагрузки с выравниванием по 4 байтам либо ноль при отсутствии массива.' },
+      { at: '40', width: '8', field: 'Исходный шаблон или финализатор', meaning: 'abs64 на исходный TypeTemplate или точку входа финализатора; эти варианты взаимоисключающие.' },
+      { at: '48', width: '8', field: 'Аргументы типа', meaning: 'abs64 на массив абсолютных указателей на TypeInfo или ноль, если массив пуст.' },
+      { at: '56', width: '8', field: 'Типы полей', meaning: 'abs64 на массив абсолютных указателей на TypeInfo, по одному на поле. При коррекции Option заменяются отдельные ячейки массива.' },
+      { at: '64', width: '8', field: 'Суперкласс или тип компонента', meaning: 'abs64 на TypeInfo; в одном слове нельзя хранить оба значения.' },
+      { at: '72', width: '8', field: 'Внутренние расширения', meaning: 'abs64 на массив абсолютных указателей на ExtensionData с завершающим нулём или ноль, если массив пуст.' },
+      { at: '80', width: '8', field: 'Таблица методов среды выполнения', meaning: 'Заполняется средой выполнения; сериализатор оставляет ноль.' },
+      { at: '88', width: '8', field: 'Рефлексия', meaning: 'abs64 на данные обычной рефлексии или EnumInfo либо ноль.' }
     ],
     notes: [
-      'For field i, read the u32 offset at offsets + 4*i and the type pointer at fieldTypes + 8*i. Class field access adds the 8-byte object header after the payload-relative offset has been determined.',
-      'The standalone producer does not emit array or generic-instance TypeInfo, finalizers, or reflection. Native runtime TypeInfo can still appear in its pointers, notably core Object and Option<Class>.'
+      'Для поля i прочитать смещение u32 по адресу offsets + 4*i и указатель на тип по адресу fieldTypes + 8*i. При обращении к полю класса к смещению от начала полезной нагрузки добавляется размер 8-байтового заголовка объекта.',
+      'Автономный JIT не записывает TypeInfo массивов и экземпляров обобщённых типов, финализаторы или данные рефлексии. В указателях по-прежнему могут встречаться нативные TypeInfo среды выполнения, в частности Object из core и Option<Class>.'
     ],
     sources: ['src/Codegen/Metadata/TypeEncoding.cpp:54', 'src/Codegen/Metadata/NativeEncoding.h:8', 'src/Runtime/CangjieRuntime.cpp:26', 'src/Runtime/CangjieRuntime.cpp:215', 'src/Runtime/CangjieRuntime.cpp:425', 'src/Codegen/Expression/Memory/CompileAllocate.cpp:17', 'src/Machine/MemoryUtils.cpp:269', 'src/Codegen/Expression/Call/CompileInvoke.cpp:60']
   },
   {
     id: 'option-field-fixup',
-    title: 'Option<Class> field-type fixup',
-    status: 'Conditional — applied to supported local classes with Option<Class> fields',
-    what: 'A post-serialization replacement of a concrete TypeInfo field-type pointer. The field’s native metadata ends up naming the runtime’s Option<Class> instance even though its heap storage is a nullable class pointer.',
-    why: 'The runtime needs the declared field type, but the object layout and collector must still use the compact one-word representation.',
+    title: 'Коррекция типа поля Option<Class>',
+    status: 'Применяется к поддерживаемым локальным классам с полями Option<Class>',
+    what: 'Замена указателя на тип поля в конкретном TypeInfo после сериализации. В нативных метаданных поле получает тип экземпляра Option<Class> среды выполнения, хотя в куче оно хранится как указатель на объект класса, допускающий null.',
+    why: 'Среде выполнения нужен объявленный тип поля, но раскладка объекта и сборщик мусора должны использовать компактное однословное представление.',
     runtime: [
-      'Lay out the class field using the payload class’s reference size, alignment, and GC bit; resolve its local or imported payload TypeInfo.',
-      'Serialize with that payload TypeInfo in the field-type slot, then finish the absolute fixups.',
-      'Look up std.core.Option once in the patch pass and call CJ_MCC_GetOrCreateTypeInfo(template, 1, &payloadTypeInfo) for the field.',
-      'Overwrite just the field-type array word with the returned runtime address. After all patches, call GetUUID on the emitted TypeInfos.'
+      'Разместить поле с учётом размера и выравнивания ссылки на вложенный объект и её бита GC; разрешить локальный или импортированный TypeInfo класса вложенного объекта.',
+      'При сериализации записать этот TypeInfo в ячейку типа поля, затем завершить коррекцию абсолютных указателей.',
+      'На этапе коррекции один раз найти std.core.Option и вызвать для поля CJ_MCC_GetOrCreateTypeInfo(template, 1, &payloadTypeInfo).',
+      'Перезаписать только слово в массиве типов полей, подставив возвращённый адрес. После всех замен вызвать GetUUID для записанных TypeInfo.'
     ],
-    model: 'Logical field: FieldLayout { TypeRef payloadClass; u32 offset; };\nNative update: abs64 *fieldTypes = read_abs64(typeInfo + 56);\nfieldTypes[i] = runtime_GetOrCreateTypeInfo(optionTemplate, 1, &payloadTypeInfo);',
+    model: 'Логический формат field: FieldLayout { TypeRef payloadClass; u32 offset; };\nОбновление нативной записи: abs64 *fieldTypes = read_abs64(typeInfo + 56);\nfieldTypes[i] = runtime_GetOrCreateTypeInfo(optionTemplate, 1, &payloadTypeInfo);',
     encoding: [
-      { at: '56', width: '8', field: 'TypeInfo field-types pointer', meaning: 'Read this pointer from the emitted TypeInfo; the pointer itself is not replaced.' }
+      { at: '56', width: '8', field: 'Указатель на типы полей в TypeInfo', meaning: 'Прочитать указатель из записанного TypeInfo. Сам указатель не заменяется.' }
     ],
     notes: [
-      'Write exactly 8 bytes at fieldTypes + 8*i, where i is the physical field index. The field byte offset, GC word, payload size, and heap representation do not change.',
-      'The Option instance comes from the native runtime; it is not an emitted local TypeInfo or an instance published through either generic-instance list. Failure to find the runtime template or create the instance is an error.',
-      'Heap loads derive the Option tag from nullness and heap stores write only the pointer payload. Stack values retain the tag and payload representation.'
+      'Записываются ровно 8 байт по адресу fieldTypes + 8*i, где i — физический индекс поля. Байтовое смещение поля, слово GC, размер полезной нагрузки и представление в куче не меняются.',
+      'Экземпляр Option предоставляется нативной средой выполнения. Это не записанный локальный TypeInfo и не экземпляр, опубликованный через один из двух списков экземпляров обобщённых типов. Отсутствие шаблона в среде выполнения или невозможность создать экземпляр считаются ошибкой.',
+      'При чтении из кучи тег Option определяется по тому, равен ли указатель null; при записи в кучу сохраняется только указатель. На стеке сохраняются и тег, и полезная нагрузка.'
     ],
     sources: ['src/Runtime/CangjieRuntime.cpp:102', 'src/Runtime/CangjieRuntime.cpp:132', 'src/Runtime/CangjieRuntime.cpp:436', 'src/Codegen/Metadata/ModuleEncoding.cpp:8', 'src/Context/TypeRegistry/TypeRegistry.cpp:35', 'src/Utils/TypeUtils.cpp:27', 'src/Runtime/CangjieRuntimeFunctions.inc:47', 'src/Codegen/Expression/Memory/CompileLoad.cpp:36', 'src/Codegen/Expression/Memory/CompileStore.cpp:23']
   },
   {
     id: 'gc-layout-word',
-    title: 'TypeInfo GC layout word',
-    status: 'Active; inline or external form selected by the highest marked slot',
-    what: 'The 8-byte word at TypeInfo + 16 encodes where managed reference words are stored in the payload. This is object/element metadata, not the function stack-map format.',
-    why: 'The collector can scan a compact inline map for small reference layouts and follow a pointer for larger ones without enlarging TypeInfo.',
+    title: 'Слово раскладки GC в TypeInfo',
+    status: 'Используется; встроенная или внешняя форма выбирается по старшей отмеченной ячейке',
+    what: '8-байтовое слово по адресу TypeInfo + 16 указывает, где в полезной нагрузке хранятся управляемые ссылки. Это метаданные объекта или элемента, а не формат карты стека функции.',
+    why: 'Для небольших раскладок ссылок сборщик мусора может читать компактную встроенную карту, для больших — переходить по указателю, не увеличивая размер TypeInfo.',
     runtime: [
-      'The serializer flattens aligned reference leaves to payload-relative bits, then chooses no bitmap, an inline word, or an external bitmap.',
-      'The runtime reads TypeInfo from the object header and fetches its GC word.',
-      'The non-array heap visitor skips the object header and visits a reference slot at payload + 8*i for each marked bit i.'
+      'Сериализатор сопоставляет выровненные конечные ссылки с битами по смещениям от начала полезной нагрузки, затем выбирает отсутствие карты, встроенное слово или внешнюю битовую карту.',
+      'Среда выполнения читает TypeInfo из заголовка объекта и извлекает слово GC.',
+      'При обходе объектов в куче, не являющихся массивами, заголовок пропускается, и для каждого отмеченного бита i посещается ячейка ссылки по адресу payload + 8*i.'
     ],
-    model: 'Logical: GcLayout { u32 referenceOffsets[]; };\nNative: u64 gcWord; // 0, tagged inline bits, or absolute bitmap address',
+    model: 'Логический формат: GcLayout { u32 referenceOffsets[]; };\nНативный формат: u64 gcWord; // 0, встроенные биты с тегом или абсолютный адрес карты',
     encoding: [
-      { at: '16', width: '8', field: 'GC word', meaning: '0 = no references. Inline: set bit 63 and set bit i for reference offset 8*i, i = 0…62. If any reference needs bit 63 or higher, store the absolute external bitmap address instead.' }
+      { at: '16', width: '8', field: 'Слово GC', meaning: '0 — ссылок нет. Встроенная форма: установить бит 63 и бит i для ссылки со смещением 8*i, где i = 0…62. Если какой-либо ссылке нужен бит 63 или выше, записать абсолютный адрес внешней битовой карты.' }
     ],
     notes: [
-      'The cutoff tests the highest referenced slot, not the overall payload size. A reference at offset 496 uses inline bit 62; a reference at offset 504 requires the external form.',
-      'For an array kind the logical layout is for one element. Standalone emits these maps for local class payloads, not for native arrays.'
+      'Порог зависит от старшей ячейки со ссылкой, а не от полного размера полезной нагрузки. Ссылка со смещением 496 использует встроенный бит 62; при смещении 504 нужна внешняя карта.',
+      'Для типа массива логическая раскладка описывает один элемент. Автономный JIT записывает эти карты для полезных нагрузок локальных классов, но не для нативных массивов.'
     ],
     sources: ['src/Codegen/Metadata/TypeEncoding.cpp:7', 'src/Codegen/Metadata/TypeEncoding.cpp:73', 'src/Codegen/Metadata/TypeMetadata.h:16', 'src/Context/TypeRegistry/TypeRegistry.cpp:35', 'runtime/src/Common/BaseObject.cpp:50', 'runtime/src/ObjectModel/MClass.h:229']
   },
   {
     id: 'gc-external-bitmap',
-    title: 'External GC bitmap',
-    status: 'Conditional — emitted if a local payload needs slot 63 or above',
-    what: 'An out-of-line, 4-byte-aligned bitmap addressed by the TypeInfo GC word.',
-    why: 'The inline word reserves bit 63 for its tag; this payload can represent a reference at any supported byte offset without losing that slot.',
+    title: 'Внешняя битовая карта GC',
+    status: 'Записывается, если в локальной полезной нагрузке нужна ячейка 63 или выше',
+    what: 'Отдельная битовая карта с выравниванием по 4 байтам, на которую указывает слово GC в TypeInfo.',
+    why: 'Во встроенном слове бит 63 отведён под тег. Внешняя карта может описать ссылку с любым поддерживаемым байтовым смещением, не теряя эту ячейку.',
     runtime: [
-      'Find the largest reference offset and compute the number of bytes needed through its bit.',
-      'Write the byte count and bitmap, then fix up the absolute pointer at TypeInfo + 16.',
-      'The runtime can read byte j, bit b as a reference at payload offset 8*(8*j + b).'
+      'Найти наибольшее смещение ссылки и вычислить число байт, необходимых для хранения соответствующего бита включительно.',
+      'Записать число байт и битовую карту, затем скорректировать абсолютный указатель по адресу TypeInfo + 16.',
+      'Среда выполнения может интерпретировать бит b байта j как ссылку со смещением 8*(8*j + b) от начала полезной нагрузки.'
     ],
-    model: 'Logical: GcLayout.referenceOffsets[];\nNative: ExternalBitmap { u32 byteCount; u8 bits[byteCount]; };',
+    model: 'Логический формат: GcLayout.referenceOffsets[];\nНативный формат: ExternalBitmap { u32 byteCount; u8 bits[byteCount]; };',
     encoding: [
-      { at: '0', width: '4', field: 'Byte count', meaning: 'u32 floor(highest reference offset / 64) + 1; counts bitmap bytes only, not bits, slots, or header bytes.' },
-      { at: '4', width: 'byteCount', field: 'Bitmap', meaning: 'For offset o, set byte floor(o/64), bit floor(o/8) mod 8, counting bits from the least significant bit of the byte.' }
+      { at: '0', width: '4', field: 'Число байт', meaning: 'Значение u32: floor(наибольшее смещение ссылки / 64) + 1. Считаются только байты карты, не биты, ячейки или байты заголовка.' },
+      { at: '4', width: 'byteCount', field: 'Битовая карта', meaning: 'Для смещения o установить в байте floor(o/64) бит floor(o/8) mod 8, считая биты от младшего бита байта.' }
     ],
     notes: [
-      'There is no inline tag in these bitmap bytes. Slot 63 is bit 7 of bitmap byte 7 (byte 11 from the bitmap record start). The writer ends the bitmap at the last required byte, not at the end of the payload.'
+      'В байтах внешней карты нет тега встроенного формата. Ячейке 63 соответствует бит 7 байта 7 карты (байт 11 от начала записи карты). Карта заканчивается на последнем необходимом байте, а не на конце полезной нагрузки.'
     ],
     sources: ['src/Codegen/Metadata/TypeEncoding.cpp:11']
   },
   {
     id: 'type-template',
-    title: 'TypeTemplate — generic recipe',
-    status: 'Serializer-only for local records; runtime-owned templates are used by standalone',
-    what: 'A 64-byte generic type recipe aligned to 16 bytes. It stores counts, resolver entries, and optional metadata rather than a concrete layout or field TypeInfo array.',
-    why: 'The native runtime can resolve field and parent types for a particular set of generic arguments; a reflected template can also preserve generic parameter identities.',
+    title: 'TypeTemplate — шаблон обобщённого типа',
+    status: 'Локальные записи поддерживает только сериализатор; автономный JIT использует шаблоны среды выполнения',
+    what: '64-байтовый шаблон обобщённого типа с выравниванием по 16 байтам. Хранит счётчики, точки входа функций разрешения типов и необязательные метаданные, а не конкретную раскладку или массив TypeInfo полей.',
+    why: 'Нативная среда выполнения может разрешать типы полей и родительские типы для заданного набора аргументов типа. Рефлексия шаблона также позволяет сохранить идентичность его параметров типа.',
     runtime: [
-      'If a logical template with reflection and parameters is supplied, serialize generic parameter and owner records, then reflection.',
-      'Write the template header, resolver array, and inner-extension list; fix up local pointers.',
-      'Standalone does not publish locally serialized templates. It obtains native templates for Option and RawArray and requests runtime-created concrete instances.'
+      'Если передан логический шаблон с рефлексией и параметрами, сериализовать записи параметров типа и их владельца, затем данные рефлексии.',
+      'Записать заголовок шаблона, массив функций разрешения и список внутренних расширений; скорректировать локальные указатели.',
+      'Автономный JIT не публикует локально сериализованные шаблоны. Он получает нативные шаблоны Option и RawArray и запрашивает у среды выполнения конкретные экземпляры типов.'
     ],
-    model: 'Logical: TypeTemplate { name; kind; flags; GenericParameter params[]; CodeAddress fieldResolvers[]; optional superclassResolver, finalizer, reflection; ExtensionIndex inner[]; };\nNative: TypeTemplate { abs64 name; u8 kind, flags; u16 fields, parameters; u8 pad0[2]; abs64 fieldResolvers, superclassResolver, finalizer, reflection, innerExtensions; u16 inherited; u8 pad1[6]; };',
+    model: 'Логический формат: TypeTemplate { name; kind; flags; GenericParameter params[]; CodeAddress fieldResolvers[]; optional superclassResolver, finalizer, reflection; ExtensionIndex inner[]; };\nНативный формат: TypeTemplate { abs64 name; u8 kind, flags; u16 fields, parameters; u8 pad0[2]; abs64 fieldResolvers, superclassResolver, finalizer, reflection, innerExtensions; u16 inherited; u8 pad1[6]; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'abs64 to NUL-terminated type name.' },
-      { at: '8', width: '1', field: 'Kind', meaning: 'u8 runtime kind.' },
-      { at: '9', width: '1', field: 'Flags', meaning: 'u8 flags supplied by the logical template.' },
-      { at: '10', width: '2', field: 'Field count', meaning: 'u16 number of field resolver words.' },
-      { at: '12', width: '2', field: 'Parameter count', meaning: 'u16 number of generic parameters.' },
-      { at: '14', width: '2', field: 'Padding', meaning: 'Left zero.' },
-      { at: '16', width: '8', field: 'Field resolvers', meaning: 'abs64 to packed 8-byte code addresses, or zero. Each present entry must be nonzero; these are not concrete TypeInfo pointers.' },
-      { at: '24', width: '8', field: 'Superclass resolver', meaning: 'Absolute code address, or zero.' },
-      { at: '32', width: '8', field: 'Finalizer', meaning: 'Absolute code address, or zero.' },
-      { at: '40', width: '8', field: 'Reflection', meaning: 'abs64 to ordinary reflection or EnumInfo, or zero.' },
-      { at: '48', width: '8', field: 'Inner extensions', meaning: 'abs64 to a null-terminated ExtensionData pointer array, or zero for an empty list.' },
-      { at: '56', width: '2', field: 'Inherited extension count', meaning: 'u16 length of inherited prefix; cannot exceed list length and must be less than 0x4000.' },
-      { at: '58', width: '6', field: 'Trailing padding', meaning: 'Left zero.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'abs64 на имя типа, завершающееся NUL.' },
+      { at: '8', width: '1', field: 'Вид', meaning: 'Вид типа в среде выполнения (u8).' },
+      { at: '9', width: '1', field: 'Флаги', meaning: 'Флаги u8 из логического шаблона.' },
+      { at: '10', width: '2', field: 'Число полей', meaning: 'Число слов с адресами функций разрешения типов полей (u16).' },
+      { at: '12', width: '2', field: 'Число параметров', meaning: 'Число обобщённых параметров (u16).' },
+      { at: '14', width: '2', field: 'Байты выравнивания', meaning: 'Остаются нулевыми.' },
+      { at: '16', width: '8', field: 'Функции разрешения типов полей', meaning: 'abs64 на плотно упакованные 8-байтовые адреса кода или ноль. Каждый присутствующий элемент должен быть ненулевым; это не указатели на конкретные TypeInfo.' },
+      { at: '24', width: '8', field: 'Функция разрешения суперкласса', meaning: 'Абсолютный адрес кода или ноль.' },
+      { at: '32', width: '8', field: 'Финализатор', meaning: 'Абсолютный адрес кода или ноль.' },
+      { at: '40', width: '8', field: 'Рефлексия', meaning: 'abs64 на данные обычной рефлексии или EnumInfo либо ноль.' },
+      { at: '48', width: '8', field: 'Внутренние расширения', meaning: 'abs64 на массив указателей на ExtensionData с завершающим нулём или ноль, если список пуст.' },
+      { at: '56', width: '2', field: 'Число унаследованных расширений', meaning: 'Длина унаследованного префикса (u16); не больше длины списка и меньше 0x4000.' },
+      { at: '58', width: '6', field: 'Концевые байты выравнивания', meaning: 'Остаются нулевыми.' }
     ],
     notes: [
-      'Generic parameter objects for the declaring type are emitted only when template reflection is present and the parameter list is nonempty. The resolver array is counted, not null-terminated.',
-      'For the native Option and RawArray templates used by standalone, the SDK owns the template and resulting instance TypeInfo; neither comes from the local module serializer.'
+      'Объекты параметров типа для объявляющего типа записываются только при наличии рефлексии шаблона и непустого списка параметров. Длина массива функций разрешения задана явно; нулевого элемента в конце нет.',
+      'Нативные шаблоны Option и RawArray, используемые автономным JIT, и TypeInfo их экземпляров принадлежат SDK. Сериализатор локального модуля их не создаёт.'
     ],
     sources: ['src/Codegen/Metadata/TypeEncoding.cpp:103', 'src/Codegen/Metadata/ModuleEncoding.cpp:43', 'src/Codegen/Metadata/NativeEncoding.h:8', 'src/Runtime/CangjieRuntime.cpp:132', 'src/Runtime/NativePackageLoader.cpp:130']
   },
   {
     id: 'extension-data',
-    title: 'ExtensionData — dispatch',
-    status: 'Active as concrete inner dispatch records; generic targets and outer lists are serializer-only',
-    what: 'A 40-byte record aligned to 8 bytes, describing the target and introduced class or interface, plus a method table with optional declaring-type pointers.',
-    why: 'Dispatch needs both the entry for a virtual method and the method’s outer TypeInfo, which is passed as a hidden argument.',
+    title: 'ExtensionData — диспетчеризация',
+    status: 'Используются конкретные внутренние записи диспетчеризации; обобщённые цели и внешние списки поддерживает только сериализатор',
+    what: '40-байтовая запись с выравниванием по 8 байтам. Описывает целевой тип, добавляемый класс или интерфейс и таблицу методов с необязательными указателями на объявляющие типы.',
+    why: 'Для диспетчеризации нужны и точка входа виртуального метода, и связанный с ним внешний TypeInfo, который передаётся скрытым аргументом.',
     runtime: [
-      'For each supported local type, add ancestor tables in root-to-receiver order, excluding Any, followed by collected interface tables.',
-      'Resolve imported method entries natively, ask the JIT for local entries or lazy stubs, and place zero in abstract method slots.',
-      'Class dispatch reads the low 48 bits of the receiver header, follows TypeInfo + 72 to the indexed extension, then follows ExtensionData + 32 to the table.',
-      'Interface dispatch obtains the table and outer type through CJ_MCC_GetMTable and CJ_MCC_GetMethodOuterTI. The selected outer type is passed as the last ABI argument.'
+      'Для каждого поддерживаемого локального типа добавить таблицы предков в порядке от корня к типу получателя, исключая Any, а затем таблицы собранных интерфейсов.',
+      'Разрешить точки входа импортированных методов нативными средствами, запросить у JIT точки входа или заглушки ленивой компиляции для локальных методов, а в ячейки абстрактных методов записать ноль.',
+      'При диспетчеризации метода класса прочитать младшие 48 бит заголовка получателя, через TypeInfo + 72 перейти к расширению по индексу, затем через ExtensionData + 32 — к таблице.',
+      'При диспетчеризации интерфейса таблица и внешний тип получаются через CJ_MCC_GetMTable и CJ_MCC_GetMethodOuterTI. Выбранный внешний тип передаётся последним аргументом ABI.'
     ],
-    model: 'Logical: ExtensionData { TypeTarget target; TypeRef | CodeAddress interfaceType; u32 typeArgumentCount; bool direct, dispatchUpToDate; optional CodeAddress applicability; CodeAddress methods[]; TypeRef outerTypes[]; };\nNative: ExtensionData { u32 typeArguments; u8 concreteInterface, flags; u16 methodCount; abs64 target, interfaceOrResolver, applicability, table; };',
+    model: 'Логический формат: ExtensionData { TypeTarget target; TypeRef | CodeAddress interfaceType; u32 typeArgumentCount; bool direct, dispatchUpToDate; optional CodeAddress applicability; CodeAddress methods[]; TypeRef outerTypes[]; };\nНативный формат: ExtensionData { u32 typeArguments; u8 concreteInterface, flags; u16 methodCount; abs64 target, interfaceOrResolver, applicability, table; };',
     encoding: [
-      { at: '0', width: '4', field: 'Target argument count', meaning: 'u32; zero requires a concrete TypeInfo target, nonzero requires a TypeTemplate target.' },
-      { at: '4', width: '1', field: 'Concrete-interface indicator', meaning: '1 when the +16 word is a TypeInfo, 0 when it is a code resolver.' },
-      { at: '5', width: '1', field: 'Flags', meaning: 'OR of 0x80 for direct, 0x06 for dispatch up to date (bits 1 and 2), and 0x01 for method outer types present. Other bits are zero.' },
-      { at: '6', width: '2', field: 'Method count', meaning: 'u16 count of method slots, excluding any outer-type slots.' },
-      { at: '8', width: '8', field: 'Target', meaning: 'abs64 to the target TypeInfo or TypeTemplate.' },
-      { at: '16', width: '8', field: 'Interface or resolver', meaning: 'abs64 to the introduced TypeInfo or a nonzero interface resolver entry. Concrete class dispatch also uses this field for the introduced class.' },
-      { at: '24', width: '8', field: 'Applicability check', meaning: 'Optional absolute code address; zero when absent.' },
-      { at: '32', width: '8', field: 'Table', meaning: 'abs64 to words at 8*i for method i, followed by an optional equally sized outer-TypeInfo block at 8*(methodCount + i); zero if there are no method slots.' }
+      { at: '0', width: '4', field: 'Число аргументов целевого типа', meaning: 'u32; ноль требует конкретный TypeInfo в качестве цели, ненулевое значение — TypeTemplate.' },
+      { at: '4', width: '1', field: 'Признак конкретного интерфейса', meaning: '1, если слово по смещению +16 указывает на TypeInfo, или 0, если оно содержит адрес кода функции разрешения.' },
+      { at: '5', width: '1', field: 'Флаги', meaning: 'Побитовое ИЛИ: 0x80 для direct, 0x06 для актуальной диспетчеризации (биты 1 и 2), 0x01 при наличии внешних типов методов. Остальные биты нулевые.' },
+      { at: '6', width: '2', field: 'Число методов', meaning: 'Число ячеек методов (u16), не считая ячеек внешних типов.' },
+      { at: '8', width: '8', field: 'Целевой тип', meaning: 'abs64 на целевой TypeInfo или TypeTemplate.' },
+      { at: '16', width: '8', field: 'Интерфейс или функция разрешения', meaning: 'abs64 на добавляемый TypeInfo или ненулевую точку входа функции разрешения интерфейса. При диспетчеризации конкретного класса здесь хранится добавляемый класс.' },
+      { at: '24', width: '8', field: 'Проверка применимости', meaning: 'Необязательный абсолютный адрес кода; ноль при отсутствии.' },
+      { at: '32', width: '8', field: 'Таблица', meaning: 'abs64 на слова со смещениями 8*i для метода i. За ними может следовать блок внешних TypeInfo той же длины со смещениями 8*(methodCount + i). Если ячеек методов нет, здесь ноль.' }
     ],
     notes: [
-      'A nonempty outer-type block must match the method count exactly. Standalone supplies one outer type per slot: the declaring class/interface for a method, or the target for an abstract slot.',
-      'Standalone marks dispatch up to date and marks the immediate superclass and directly implemented interfaces as direct. It sets the owning TypeInfo’s inherited count to the full inner list length; the list has a null terminator, but the table does not.'
+      'Непустой блок внешних типов должен содержать ровно столько элементов, сколько в таблице методов. Автономный JIT указывает один внешний тип на ячейку: объявляющий класс или интерфейс для метода, а для абстрактной ячейки — целевой тип.',
+      'Автономный JIT помечает диспетчеризацию как актуальную, а непосредственный суперкласс и напрямую реализованные интерфейсы — как прямые. Число унаследованных расширений в TypeInfo-владельце равно полной длине внутреннего списка. Список завершается нулём, а таблица — нет.'
     ],
     sources: ['src/Codegen/Metadata/TypeEncoding.cpp:41', 'src/Codegen/Metadata/TypeEncoding.cpp:122', 'src/Runtime/CangjieRuntime.cpp:264', 'src/Runtime/CangjieRuntime.cpp:303', 'src/Codegen/Expression/Call/CompileInvoke.cpp:15', 'src/Codegen/RuntimeCalls.cpp:23']
   },
   {
     id: 'type-ext',
-    title: 'TypeExt — owner and dispatch refresh',
-    status: 'Serializer-only in standalone',
-    what: 'A distinct, versioned extension record for a type or template owner. It is not the ExtensionData record that carries a dispatch table.',
-    why: 'The encoded contract lets a runtime consumer associate a version and a dispatch-refresh hint with an owner separately from any method slots.',
+    title: 'TypeExt — владелец и обновление диспетчеризации',
+    status: 'В автономном JIT используется только сериализатором',
+    what: 'Отдельная версионируемая запись расширения, владельцем которой выступает тип или шаблон. Это не запись ExtensionData с таблицей диспетчеризации.',
+    why: 'Формат позволяет среде выполнения связать с владельцем версию и признак возможности пропустить обновление диспетчеризации, независимо от ячеек методов.',
     runtime: [
-      'Resolve the owner as either concrete TypeInfo or TypeTemplate, local or external.',
-      'Reserve and write the record; resolve any local absolute pointer and return its address in the typeExtensions vector.',
-      'Standalone does not populate or submit this vector.'
+      'Разрешить владельца как конкретный TypeInfo или TypeTemplate, локальный или внешний.',
+      'Зарезервировать место и записать запись, скорректировать локальный абсолютный указатель при наличии и вернуть адрес записи в векторе typeExtensions.',
+      'Автономный JIT не заполняет и не передаёт этот вектор.'
     ],
-    model: 'Logical: TypeExt { TypeTarget owner; u16 version; bool canSkipDispatchRefresh; };\nNative: TypeExt { abs64 owner; u16 version; u8 pad0[2]; u32 size; u8 canSkipDispatchRefresh; u8 pad1[15]; };',
+    model: 'Логический формат: TypeExt { TypeTarget owner; u16 version; bool canSkipDispatchRefresh; };\nНативный формат: TypeExt { abs64 owner; u16 version; u8 pad0[2]; u32 size; u8 canSkipDispatchRefresh; u8 pad1[15]; };',
     encoding: [
-      { at: '0', width: '8', field: 'Owner', meaning: 'abs64 to TypeInfo or TypeTemplate.' },
-      { at: '8', width: '2', field: 'Version', meaning: 'u16 value supplied by the logical record.' },
-      { at: '10', width: '2', field: 'Padding', meaning: 'Left zero.' },
-      { at: '12', width: '4', field: 'Logical size', meaning: 'u32 literal 17, excluding alignment padding.' },
-      { at: '16', width: '1', field: 'Can skip dispatch refresh', meaning: 'u8 boolean: 0 or 1.' },
-      { at: '17', width: '15', field: 'Trailing padding', meaning: 'Left zero; total reservation is 32 bytes, aligned to 16.' }
+      { at: '0', width: '8', field: 'Владелец', meaning: 'abs64 на TypeInfo или TypeTemplate.' },
+      { at: '8', width: '2', field: 'Версия', meaning: 'Значение u16 из логической записи.' },
+      { at: '10', width: '2', field: 'Байты выравнивания', meaning: 'Остаются нулевыми.' },
+      { at: '12', width: '4', field: 'Логический размер', meaning: 'Литерал 17 (u32), без байт выравнивания.' },
+      { at: '16', width: '1', field: 'Можно пропустить обновление диспетчеризации', meaning: 'Логическое значение u8: 0 или 1.' },
+      { at: '17', width: '15', field: 'Концевые байты выравнивания', meaning: 'Остаются нулевыми; всего резервируется 32 байта с выравниванием по 16 байтам.' }
     ],
     notes: [
-      'The size word is 17, not the 32-byte reservation or an ExtensionData size. TypeExt addresses do not appear in the null-terminated inner dispatch lists.'
+      'Слово размера содержит 17, а не зарезервированные 32 байта и не размер ExtensionData. Адреса TypeExt не входят во внутренние списки диспетчеризации, завершающиеся нулём.'
     ],
     sources: ['src/Codegen/Metadata/TypeEncoding.cpp:161', 'src/Codegen/Metadata/ModuleEncoding.cpp:64', 'src/Codegen/Metadata/ModuleEncoding.cpp:75', 'src/Runtime/CangjieRuntime.cpp:425']
   },
   {
     id: 'ordinary-reflection',
-    title: 'Ordinary type reflection',
-    status: 'Serializer-only in standalone',
-    what: 'A reflection payload for a non-enum TypeInfo or TypeTemplate. Its 40-byte, 8-byte-aligned header is followed by a counted member-reference tail.',
-    why: 'It separates member reflection from the compact type layout. A consumer can enumerate fields and methods by category and look up instance names by physical field index.',
+    title: 'Рефлексия обычных типов',
+    status: 'В автономном JIT используется только сериализатором',
+    what: 'Данные рефлексии для TypeInfo или TypeTemplate, не относящегося к перечислению. За 40-байтовым заголовком с выравниванием по 8 байтам следует массив ссылок на члены с явно заданной длиной.',
+    why: 'Рефлексия членов отделена от компактной раскладки типа. Читающий код может перечислять поля и методы по категориям и искать имена полей экземпляра по физическому индексу поля.',
     runtime: [
-      'Select ordinary reflection for non-enum kinds with a reflection input; otherwise leave the pointer zero.',
-      'Build a physical-field-indexed name array and separate instance/static member groups.',
-      'Emit the header, member references, and subrecords. TypeInfo or TypeTemplate points to this header, but standalone does not request it.'
+      'Для типа, не являющегося перечислением, выбрать обычную рефлексию, если переданы её данные; в остальных случаях оставить указатель нулевым.',
+      'Построить массив имён, индексируемый по физическим полям, и разделить члены экземпляра и статические члены на отдельные группы.',
+      'Записать заголовок, ссылки на члены и вложенные записи. TypeInfo или TypeTemplate указывает на этот заголовок, но автономный JIT его не запрашивает.'
     ],
-    model: 'Logical: TypeReflection { u32 flags; optional CodeAddress annotation; ReflectedField fields[]; ReflectedFunction methods[], constructors[]; };\nNative: OrdinaryReflection { rel64 names; u32 flags; u16 instanceFields, staticFields; u32 instanceMethods, staticMethods; abs64 annotation, genericOwner; rel64 members[]; };',
+    model: 'Логический формат: TypeReflection { u32 flags; optional CodeAddress annotation; ReflectedField fields[]; ReflectedFunction methods[], constructors[]; };\nНативный формат: OrdinaryReflection { rel64 names; u32 flags; u16 instanceFields, staticFields; u32 instanceMethods, staticMethods; abs64 annotation, genericOwner; rel64 members[]; };',
     encoding: [
-      { at: '0', width: '8', field: 'Field names', meaning: 'rel64 to one rel64 name per physical field, or zero if there are no physical fields.' },
-      { at: '8', width: '4', field: 'Flags', meaning: 'u32 type reflection flags supplied by the caller.' },
-      { at: '12', width: '2', field: 'Instance fields', meaning: 'u16 count of reflected instance fields, which may be less than the physical field count.' },
-      { at: '14', width: '2', field: 'Static fields', meaning: 'u16 count of reflected static fields.' },
-      { at: '16', width: '4', field: 'Instance methods', meaning: 'u32 count, including instance constructors.' },
-      { at: '20', width: '4', field: 'Static methods', meaning: 'u32 count, including static constructors.' },
-      { at: '24', width: '8', field: 'Annotation', meaning: 'Optional absolute annotation code address.' },
-      { at: '32', width: '8', field: 'Generic owner', meaning: 'abs64 to a generic-owner record for a reflected template with parameters, or zero.' }
+      { at: '0', width: '8', field: 'Имена полей', meaning: 'rel64 на массив, в котором на каждое физическое поле приходится одна ссылка rel64 на имя, либо ноль при отсутствии физических полей.' },
+      { at: '8', width: '4', field: 'Флаги', meaning: 'Переданные вызывающим кодом флаги рефлексии типа (u32).' },
+      { at: '12', width: '2', field: 'Поля экземпляра', meaning: 'Число отражаемых полей экземпляра (u16); может быть меньше числа физических полей.' },
+      { at: '14', width: '2', field: 'Статические поля', meaning: 'Число отражаемых статических полей (u16).' },
+      { at: '16', width: '4', field: 'Методы экземпляра', meaning: 'Число методов (u32), включая конструкторы экземпляра.' },
+      { at: '20', width: '4', field: 'Статические методы', meaning: 'Число методов (u32), включая статические конструкторы.' },
+      { at: '24', width: '8', field: 'Аннотация', meaning: 'Необязательный абсолютный адрес кода аннотации.' },
+      { at: '32', width: '8', field: 'Владелец обобщённых параметров', meaning: 'abs64 на запись владельца обобщённых параметров для шаблона с рефлексией и параметрами либо ноль.' }
     ],
     notes: [
-      'Starting at byte 40, write one 8-byte rel64 per member in this order: instance fields, static fields, instance methods, static methods. Total header/tail reservation is 40 + 8*sum(counts). Each displacement is based on its own table word.',
-      'Fields are partitioned by presence of a physical field index. Methods and constructors are partitioned by flags & (1 << 12), preserving input order within each subgroup and putting constructors before methods in each category.',
-      'The name array is sized by TypeInfo field count (or TypeTemplate resolver count), not by the number of reflected fields. Unspecified names point to an empty NUL string. Enum cases or debug flags on a non-enum kind are rejected.'
+      'Начиная с байта 40, записать по одной 8-байтовой ссылке rel64 на член в порядке: поля экземпляра, статические поля, методы экземпляра, статические методы. Под заголовок и массив резервируется 40 + 8*sum(counts). Каждое смещение отсчитывается от адреса собственного слова в таблице.',
+      'Поля разделяются по наличию физического индекса. Методы и конструкторы разделяются по flags & (1 << 12), с сохранением входного порядка внутри каждой подгруппы; конструкторы идут перед методами в каждой категории.',
+      'Размер массива имён задаётся числом полей TypeInfo (или числом функций разрешения TypeTemplate), а не числом отражаемых полей. Незаданные имена указывают на пустую строку с NUL. Для типов, не являющихся перечислениями, варианты перечислений и отладочные флаги недопустимы.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:99', 'src/Codegen/Metadata/ReflectionEncoding.cpp:124', 'src/Codegen/Metadata/ReflectionEncoding.cpp:193', 'src/Codegen/Metadata/NativeEncoding.h:11', 'src/Codegen/Metadata/ModuleEncoding.cpp:43']
   },
   {
     id: 'enum-reflection',
-    title: 'EnumInfo — cases and optional reflection',
-    status: 'Serializer-only in standalone',
-    what: 'An enum-specific payload for kind 23 or 132 (temporary enum), with a 16-byte debug-only header or a 40-byte reflected header, both aligned to 8 bytes.',
-    why: 'An enum consumer can inspect cases without full reflection. Full reflection adds callable members and case annotations, not an ordinary field table.',
+    title: 'EnumInfo — варианты и необязательная рефлексия',
+    status: 'В автономном JIT используется только сериализатором',
+    what: 'Данные для перечислений видов 23 или 132 (временное перечисление): 16-байтовый заголовок только для отладочных данных либо 40-байтовый заголовок с рефлексией. Оба выровнены по 8 байтам.',
+    why: 'Варианты перечисления можно читать без полной рефлексии. Полная рефлексия добавляет вызываемые члены и аннотации вариантов, а не таблицу обычных полей.',
     runtime: [
-      'Select EnumInfo for enum kinds if there are cases, enum debug flags, or reflection; leave the pointer null if none is present.',
-      'Write the prefix and case array. When reflection is present, also write method counts, member references, and case annotation words.',
-      'The producer’s contract allows the runtime to parse the case array and replace constructor resolver entries with TypeInfo pointers.'
+      'Выбрать EnumInfo для вида перечисления, если заданы варианты, отладочные флаги или рефлексия; иначе оставить нулевой указатель.',
+      'Записать префикс и массив вариантов. При наличии рефлексии также записать счётчики методов, ссылки на члены и слова аннотаций вариантов.',
+      'Формат позволяет среде выполнения прочитать массив вариантов и заменить точки входа функций разрешения типов конструкторов указателями на TypeInfo.'
     ],
-    model: 'Logical: enum kind + EnumCase cases[] + optional u32 debugFlags + optional TypeReflection;\nNative: EnumInfoPrefix { rel64 cases; u32 flags, caseCount; };\nNative reflected suffix: { u32 instanceMethods, staticMethods; abs64 annotation, genericOwner; /* rel64 methods[], abs64 caseAnnotations[] */ };',
+    model: 'Логический формат: вид перечисления + EnumCase cases[] + optional u32 debugFlags + optional TypeReflection;\nНативный формат: EnumInfoPrefix { rel64 cases; u32 flags, caseCount; };\nНативное продолжение для формы с рефлексией: { u32 instanceMethods, staticMethods; abs64 annotation, genericOwner; /* rel64 methods[], abs64 caseAnnotations[] */ };',
     encoding: [
-      { at: '0', width: '8', field: 'Case array', meaning: 'rel64 to a packed array of 16-byte enum case records, or zero if the case list is empty.' },
-      { at: '8', width: '4', field: 'Flags', meaning: 'u32 reflection flags if reflected; otherwise debug flags or zero.' },
-      { at: '12', width: '4', field: 'Case count', meaning: 'u32 number of case records. The debug-only header ends after this field.' },
-      { at: '16', width: '4', field: 'Instance method count', meaning: 'Reflected form only: u32 count including instance constructors.' },
-      { at: '20', width: '4', field: 'Static method count', meaning: 'Reflected form only: u32 count including static constructors.' },
-      { at: '24', width: '8', field: 'Annotation', meaning: 'Reflected form only: optional absolute enum annotation code address.' },
-      { at: '32', width: '8', field: 'Generic owner', meaning: 'Reflected form only: abs64 generic-owner pointer or zero.' }
+      { at: '0', width: '8', field: 'Массив вариантов', meaning: 'rel64 на плотно упакованный массив 16-байтовых записей вариантов перечисления либо ноль, если список вариантов пуст.' },
+      { at: '8', width: '4', field: 'Флаги', meaning: 'Флаги рефлексии (u32) при её наличии; иначе отладочные флаги или ноль.' },
+      { at: '12', width: '4', field: 'Число вариантов', meaning: 'Число записей вариантов (u32). Заголовок только для отладочных данных заканчивается после этого поля.' },
+      { at: '16', width: '4', field: 'Число методов экземпляра', meaning: 'Только в форме с рефлексией: число методов (u32), включая конструкторы экземпляра.' },
+      { at: '20', width: '4', field: 'Число статических методов', meaning: 'Только в форме с рефлексией: число методов (u32), включая статические конструкторы.' },
+      { at: '24', width: '8', field: 'Аннотация', meaning: 'Только в форме с рефлексией: необязательный абсолютный адрес кода аннотации перечисления.' },
+      { at: '32', width: '8', field: 'Владелец обобщённых параметров', meaning: 'Только в форме с рефлексией: указатель abs64 на владельца обобщённых параметров или ноль.' }
     ],
     notes: [
-      'In the reflected form, the byte-40 tail contains instance method rel64s, then static method rel64s, then caseCount absolute annotation words (zero when absent), in case array order. The reservation is 40 + 8*(instanceMethods + staticMethods + caseCount).',
-      'Constructors precede methods within each method group. The encoder rejects enum reflection with fields. A case-only or debug-only record has neither method references nor a case annotation tail.'
+      'В форме с рефлексией массив с байта 40 содержит ссылки rel64 на методы экземпляра, затем ссылки rel64 на статические методы, затем caseCount абсолютных адресов аннотаций (ноль при отсутствии) в порядке вариантов в массиве. Резервируется 40 + 8*(instanceMethods + staticMethods + caseCount).',
+      'В каждой группе конструкторы предшествуют методам. Сериализатор отклоняет рефлексию перечисления с полями. В записи только с вариантами или отладочными данными нет ни ссылок на методы, ни массива аннотаций вариантов.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:99', 'src/Codegen/Metadata/ReflectionEncoding.cpp:185', 'src/Codegen/Metadata/ModuleEncoding.cpp:43']
   },
   {
     id: 'enum-case',
-    title: 'Enum case',
-    status: 'Serializer-only in standalone, in either EnumInfo form',
-    what: 'A 16-byte element of EnumInfo’s 8-byte-aligned case array.',
-    why: 'A consumer can pair the case name with its constructor type without requiring the full reflection suffix.',
+    title: 'Вариант перечисления',
+    status: 'Обе формы EnumInfo в автономном JIT поддерживает только сериализатор',
+    what: '16-байтовый элемент массива вариантов EnumInfo, выровненного по 8 байтам.',
+    why: 'Имя варианта можно сопоставить с типом его конструктора без дополнительных данных полной рефлексии.',
     runtime: [
-      'Reserve all case slots in input order and set the EnumInfo case-array rel64.',
-      'Write the case name reference and optional resolver entry.',
-      'The encoded resolver slot may be replaced with TypeInfo by the runtime when it parses the enum.'
+      'Зарезервировать все ячейки вариантов во входном порядке и установить rel64 массива вариантов EnumInfo.',
+      'Записать ссылку на имя варианта и необязательную точку входа функции разрешения типа.',
+      'При чтении перечисления среда выполнения может заменить записанную точку входа указателем на TypeInfo.'
     ],
-    model: 'Logical: EnumCase { string name; optional CodeAddress constructorTypeResolver, annotation; };\nNative case: { rel64 name; abs64 constructorTypeResolver; };',
+    model: 'Логический формат: EnumCase { string name; optional CodeAddress constructorTypeResolver, annotation; };\nНативная запись варианта: { rel64 name; abs64 constructorTypeResolver; };',
     encoding: [
-      { at: '0', width: '8', field: 'Case name', meaning: 'rel64 from this case name word to the NUL-terminated name.' },
-      { at: '8', width: '8', field: 'Constructor type resolver', meaning: 'Absolute resolver entry or zero on emission; not a pre-resolved TypeInfo.' }
+      { at: '0', width: '8', field: 'Имя варианта', meaning: 'rel64 от слова имени этого варианта до имени, завершающегося NUL.' },
+      { at: '8', width: '8', field: 'Функция разрешения типа конструктора', meaning: 'При записи — абсолютный адрес функции разрешения или ноль, а не заранее разрешённый TypeInfo.' }
     ],
     notes: [
-      'For case i, the record begins at caseArray + 16*i. Case annotations are not kept inside these slots; they appear only in the full EnumInfo tail.'
+      'Для варианта i запись начинается по адресу caseArray + 16*i. Аннотации вариантов не хранятся в этих ячейках: они есть только в конце полной формы EnumInfo.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:220', 'src/Codegen/Metadata/TypeMetadata.h:68']
   },
   {
     id: 'generic-parameter',
-    title: 'Reflected generic parameter',
-    status: 'Serializer-only in standalone',
-    what: 'A 32-byte, 8-byte-aligned identity record for a declaring-template or callable generic parameter, with optional upper-bound TypeInfos.',
-    why: 'Reflected signatures need to distinguish a symbolic parameter such as T from a concrete TypeInfo, and a class-level parameter from a method-level one.',
+    title: 'Рефлексия параметра обобщённого типа',
+    status: 'В автономном JIT используется только сериализатором',
+    what: '32-байтовая идентифицирующая запись параметра типа объявляющего шаблона или вызываемого члена, выровненная по 8 байтам. Может содержать указатели на TypeInfo верхних границ.',
+    why: 'В сигнатурах рефлексии нужно отличать символический параметр вроде T от конкретного TypeInfo, а параметр класса — от параметра метода.',
     runtime: [
-      'Write parameter identity records in logical list order and emit each upper-bound pointer array.',
-      'Resolve a reflected type to a concrete TypeInfo or select a generic parameter record by zero-based index in the declaring-type or method list.',
-      'Write the selected address into the reflected result/parameter type slot.'
+      'Записать идентифицирующие записи параметров в порядке логического списка и записать для каждого массив указателей на верхние границы.',
+      'Разрешить отражаемый тип как конкретный TypeInfo или выбрать запись параметра по индексу с нуля в списке объявляющего типа или метода.',
+      'Записать выбранный адрес в ячейку типа результата или параметра в данных рефлексии.'
     ],
-    model: 'Logical: GenericParameter { string name; TypeRef upperBounds[]; };\nLogical reflected type: TypeRef | { u16 index; bool declaringType; };\nNative: GenericParameter { abs64 name; u8 kind; u8 pad0[3]; u32 boundCount; abs64 bounds; u8 pad1[8]; };',
+    model: 'Логический формат: GenericParameter { string name; TypeRef upperBounds[]; };\nЛогический формат reflected type: TypeRef | { u16 index; bool declaringType; };\nНативный формат: GenericParameter { abs64 name; u8 kind; u8 pad0[3]; u32 boundCount; abs64 bounds; u8 pad1[8]; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'abs64 to a NUL-terminated name.' },
-      { at: '8', width: '1', field: 'Kind', meaning: 'u8 255 (0xff, the generic parameter tag).' },
-      { at: '9', width: '3', field: 'Padding', meaning: 'Left zero.' },
-      { at: '12', width: '4', field: 'Upper-bound count', meaning: 'u32 number of bound TypeInfo pointers.' },
-      { at: '16', width: '8', field: 'Bounds', meaning: 'abs64 to a packed array of absolute TypeInfo pointers, or zero if empty.' },
-      { at: '24', width: '8', field: 'Reserved', meaning: 'Left zero.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'abs64 на имя, завершающееся NUL.' },
+      { at: '8', width: '1', field: 'Вид', meaning: '255 в формате u8 (0xff, тег параметра обобщённого типа).' },
+      { at: '9', width: '3', field: 'Байты выравнивания', meaning: 'Остаются нулевыми.' },
+      { at: '12', width: '4', field: 'Число верхних границ', meaning: 'Число указателей на TypeInfo верхних границ (u32).' },
+      { at: '16', width: '8', field: 'Границы', meaning: 'abs64 на плотно упакованный массив абсолютных указателей на TypeInfo или ноль, если массив пуст.' },
+      { at: '24', width: '8', field: 'Зарезервировано', meaning: 'Остаётся нулевым.' }
     ],
     notes: [
-      'The logical index and declaring-type selector are not emitted as the type reference. The serializer uses them to choose the record’s address. The bound array is counted, not null-terminated.'
+      'Логический индекс и признак объявляющего типа не записываются как ссылка на тип. Сериализатор использует их, чтобы выбрать адрес записи. Длина массива верхних границ задана явно; нулевого элемента в конце нет.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:5', 'src/Codegen/Metadata/ReflectionEncoding.cpp:28', 'src/Codegen/Metadata/ReflectionEncoding.cpp:55', 'src/Codegen/Metadata/ModuleEncoding.cpp:43']
   },
   {
     id: 'generic-owner',
-    title: 'Reflected generic owner',
-    status: 'Serializer-only in standalone',
-    what: 'A 32-byte, 8-byte-aligned record linking a reflected template to its type-level generic parameter identities.',
-    why: 'Generic reflection must preserve the identity and owner of declared parameters without treating a TypeTemplate as a concrete declaring TypeInfo.',
+    title: 'Рефлексия владельца обобщённых параметров',
+    status: 'В автономном JIT используется только сериализатором',
+    what: '32-байтовая запись с выравниванием по 8 байтам, связывающая отражаемый шаблон с идентифицирующими записями его параметров типа.',
+    why: 'Рефлексия обобщённых типов должна сохранять идентичность и владельца объявленных параметров, не интерпретируя TypeTemplate как конкретный объявляющий TypeInfo.',
     runtime: [
-      'For a template that has reflection and a nonempty parameter list, emit its generic parameter records, then this owner record.',
-      'Point the template’s reflection header at the generic owner; the generic owner points back to the template and to the parameter pointer array.',
-      'For concrete reflection, no generic owner is emitted; the MethodInfo declaring-type pointer is set to the concrete TypeInfo instead.'
+      'Для шаблона с рефлексией и непустым списком параметров записать его параметры типа, затем запись владельца.',
+      'Указать владельца в заголовке рефлексии шаблона. Владелец ссылается обратно на шаблон и на массив указателей на параметры.',
+      'Для рефлексии конкретных типов запись владельца не создаётся. Указатель объявляющего типа в MethodInfo указывает на конкретный TypeInfo.'
     ],
-    model: 'Logical input: reflected TypeTemplate + its GenericParameter list;\nNative: GenericOwner { abs64 name; u8 kind, parameterCount; u8 pad[6]; abs64 parameters, owner; };',
+    model: 'Логический формат input: reflected TypeTemplate + its GenericParameter list;\nНативный формат: GenericOwner { abs64 name; u8 kind, parameterCount; u8 pad[6]; abs64 parameters, owner; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'abs64 to the template name string.' },
-      { at: '8', width: '1', field: 'Kind', meaning: 'u8 254 (0xfe, the generic owner tag).' },
-      { at: '9', width: '1', field: 'Parameter count', meaning: 'u8 length of the parameter list; this limits a reflected generic owner to 255 parameters even though the template count is u16.' },
-      { at: '10', width: '6', field: 'Padding', meaning: 'Left zero.' },
-      { at: '16', width: '8', field: 'Parameters', meaning: 'abs64 to a counted array of absolute reflected generic parameter pointers.' },
-      { at: '24', width: '8', field: 'Owner', meaning: 'abs64 back to the serialized TypeTemplate.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'abs64 на строку с именем шаблона.' },
+      { at: '8', width: '1', field: 'Вид', meaning: '254 в формате u8 (0xfe, тег владельца обобщённых параметров).' },
+      { at: '9', width: '1', field: 'Число параметров', meaning: 'Длина списка параметров (u8). У владельца в данных рефлексии может быть не более 255 параметров, хотя в шаблоне счётчик имеет тип u16.' },
+      { at: '10', width: '6', field: 'Байты выравнивания', meaning: 'Остаются нулевыми.' },
+      { at: '16', width: '8', field: 'Параметры', meaning: 'abs64 на массив абсолютных указателей на отражаемые обобщённые параметры с явно заданной длиной.' },
+      { at: '24', width: '8', field: 'Владелец', meaning: 'Обратная ссылка abs64 на сериализованный TypeTemplate.' }
     ],
     notes: [
-      'MethodInfo + 40 is zero for this template-reflection path. The generic-owner pointer lives in the type reflection header, not in that MethodInfo slot.'
+      'В этом сценарии рефлексии шаблона слово по адресу MethodInfo + 40 равно нулю. Указатель владельца обобщённых параметров находится в заголовке рефлексии типа, а не в этой ячейке MethodInfo.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:244', 'src/Codegen/Metadata/ReflectionEncoding.cpp:43', 'src/Codegen/Metadata/ModuleEncoding.cpp:42']
   },
   {
     id: 'reflected-method',
-    title: 'MethodInfo — reflected callable',
-    status: 'Serializer-only in standalone',
-    what: 'A 64-byte, 8-byte-aligned callable record used for reflected methods, constructors, and package functions.',
-    why: 'A reflection consumer needs the callable’s entry, signature, declaring type, and annotations; this is separate from the executable metadata used for stack walking.',
+    title: 'MethodInfo — вызываемый член в рефлексии',
+    status: 'В автономном JIT используется только сериализатором',
+    what: '64-байтовая запись с выравниванием по 8 байтам, используемая в рефлексии методов, конструкторов и функций пакета.',
+    why: 'Для рефлексии нужны точка входа, сигнатура, объявляющий тип и аннотации вызываемого члена. Эти данные отделены от исполняемых метаданных для обхода стека.',
     runtime: [
-      'Ordinary/enum reflection groups constructors and methods; a package instead supplies functions in input order.',
-      'Write method generic records, resolve result and parameter type references, and write contiguous parameter records and the generic pointer array.',
-      'Reference the MethodInfo with a rel64 from the owning reflection or package table.'
+      'Рефлексия обычного типа или перечисления группирует конструкторы и методы; для пакета функции идут во входном порядке.',
+      'Записать параметры типа метода, разрешить ссылки на типы результата и параметров, записать смежные записи параметров и массив указателей на параметры типа.',
+      'Указать MethodInfo через rel64 из таблицы рефлексии владельца или пакета.'
     ],
-    model: 'Logical: ReflectedFunction { name; u32 flags; CallableInfo { entry; ReflectedType result; ParameterInfo params[]; GenericParameter generics[]; optional annotation; }; };\nNative: MethodInfo { rel64 name; u32 flags; u16 parameterCount, genericCount; abs64 entry, result, annotation, declaringType; rel64 parameters, generics; };',
+    model: 'Логический формат: ReflectedFunction { name; u32 flags; CallableInfo { entry; ReflectedType result; ParameterInfo params[]; GenericParameter generics[]; optional annotation; }; };\nНативный формат: MethodInfo { rel64 name; u32 flags; u16 parameterCount, genericCount; abs64 entry, result, annotation, declaringType; rel64 parameters, generics; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'rel64 to a NUL-terminated name.' },
-      { at: '8', width: '4', field: 'Flags', meaning: 'u32 callable flags; bit 12 selects the static group in type reflection.' },
-      { at: '12', width: '2', field: 'Parameter count', meaning: 'u16 count of 32-byte parameter records.' },
-      { at: '14', width: '2', field: 'Generic count', meaning: 'u16 count of generic parameter pointers.' },
-      { at: '16', width: '8', field: 'Entry', meaning: 'Absolute callable code address.' },
-      { at: '24', width: '8', field: 'Result', meaning: 'abs64 to a TypeInfo or resolved generic parameter identity record.' },
-      { at: '32', width: '8', field: 'Annotation', meaning: 'Optional absolute annotation code address.' },
-      { at: '40', width: '8', field: 'Declaring type', meaning: 'abs64 to concrete declaring TypeInfo, or zero for template reflection and package functions.' },
-      { at: '48', width: '8', field: 'Parameters', meaning: 'rel64 to the parameter array, or zero when empty.' },
-      { at: '56', width: '8', field: 'Generics', meaning: 'rel64 to an array of absolute generic parameter pointers, or zero when empty.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'rel64 на имя, завершающееся NUL.' },
+      { at: '8', width: '4', field: 'Флаги', meaning: 'Флаги вызываемого члена (u32); бит 12 относит его к статической группе в рефлексии типа.' },
+      { at: '12', width: '2', field: 'Число параметров', meaning: 'Число 32-байтовых записей параметров (u16).' },
+      { at: '14', width: '2', field: 'Число параметров типа', meaning: 'Число указателей на параметры типа (u16).' },
+      { at: '16', width: '8', field: 'Точка входа', meaning: 'Абсолютный адрес кода вызываемого члена.' },
+      { at: '24', width: '8', field: 'Результат', meaning: 'abs64 на TypeInfo или выбранную идентифицирующую запись параметра типа.' },
+      { at: '32', width: '8', field: 'Аннотация', meaning: 'Необязательный абсолютный адрес кода аннотации.' },
+      { at: '40', width: '8', field: 'Объявляющий тип', meaning: 'abs64 на конкретный объявляющий TypeInfo либо ноль для рефлексии шаблонов и функций пакета.' },
+      { at: '48', width: '8', field: 'Параметры', meaning: 'rel64 на массив параметров или ноль, если он пуст.' },
+      { at: '56', width: '8', field: 'Параметры типа', meaning: 'rel64 на массив абсолютных указателей на параметры типа или ноль, если он пуст.' }
     ],
     notes: [
-      'Parameter and generic arrays are counted, not terminated. A package function has no declaring-type generic list, but may have its own method generic parameters.'
+      'Длины массивов параметров и параметров типа заданы явно; нулевых элементов в конце нет. У функции пакета нет списка параметров объявляющего типа, но могут быть собственные параметры типа.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:39', 'src/Codegen/Metadata/ReflectionEncoding.cpp:99', 'src/Codegen/Metadata/ReflectionEncoding.cpp:294', 'src/Codegen/Metadata/ModuleEncoding.cpp:43']
   },
   {
     id: 'reflected-parameter',
-    title: 'Method parameter reflection',
-    status: 'Serializer-only in standalone',
-    what: 'A 32-byte, 8-byte-aligned element of a MethodInfo parameter array.',
-    why: 'Reflection needs the parameter order, type identity, and optional annotation independently of the calling convention.',
+    title: 'Рефлексия параметров метода',
+    status: 'В автономном JIT используется только сериализатором',
+    what: '32-байтовый элемент массива параметров MethodInfo, выровненный по 8 байтам.',
+    why: 'Для рефлексии нужны порядок параметров, идентичность их типов и необязательные аннотации независимо от соглашения о вызовах.',
     runtime: [
-      'Reserve one slot per parameter in declaration order.',
-      'Set the ordinal and resolve the concrete or indexed generic type reference.',
-      'Use MethodInfo’s parameter rel64 and count to locate the array.'
+      'Зарезервировать по ячейке на параметр в порядке объявления.',
+      'Задать порядковый номер и разрешить ссылку на конкретный тип или на параметр типа по индексу.',
+      'Для поиска массива использовать rel64 параметров и их количество из MethodInfo.'
     ],
-    model: 'Logical: ParameterInfo { string name; ReflectedType type; optional CodeAddress annotation; };\nNative: Parameter { rel64 name; u32 ordinal, isGeneric; abs64 type, annotation; };',
+    model: 'Логический формат: ParameterInfo { string name; ReflectedType type; optional CodeAddress annotation; };\nНативный формат: Parameter { rel64 name; u32 ordinal, isGeneric; abs64 type, annotation; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'rel64 from this parameter’s name word to the NUL-terminated name.' },
-      { at: '8', width: '4', field: 'Ordinal', meaning: 'u32 zero-based parameter index generated by the writer.' },
-      { at: '12', width: '4', field: 'Is generic', meaning: 'u32 1 if the logical type is a GenericParameterIndex, otherwise 0.' },
-      { at: '16', width: '8', field: 'Type', meaning: 'abs64 to a concrete TypeInfo or selected generic parameter record.' },
-      { at: '24', width: '8', field: 'Annotation', meaning: 'Optional absolute annotation code address.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'rel64 от слова имени этого параметра до имени, завершающегося NUL.' },
+      { at: '8', width: '4', field: 'Порядковый номер', meaning: 'Индекс параметра с нуля (u32), заданный сериализатором.' },
+      { at: '12', width: '4', field: 'Является параметром типа', meaning: 'u32: 1, если логический тип — GenericParameterIndex, иначе 0.' },
+      { at: '16', width: '8', field: 'Тип', meaning: 'abs64 на конкретный TypeInfo или выбранную запись параметра типа.' },
+      { at: '24', width: '8', field: 'Аннотация', meaning: 'Необязательный абсолютный адрес кода аннотации.' }
     ],
     notes: [
-      'Parameter i begins at array + 32*i. The generic flag says how to interpret the pointer; it does not encode the generic parameter’s index.'
+      'Параметр i начинается по адресу array + 32*i. Признак обобщённости задаёт интерпретацию указателя, а не кодирует индекс параметра типа.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:28', 'src/Codegen/Metadata/ReflectionEncoding.cpp:57']
   },
   {
     id: 'instance-field-reflection',
-    title: 'InstanceFieldInfo — reflected instance field',
-    status: 'Serializer-only in standalone; physical TypeInfo field arrays are active',
-    what: 'A 16-byte, 8-byte-aligned reflection record identifying a physical field by index, rather than repeating its name, type, or offset.',
-    why: 'The same physical index associates reflection flags and annotations with the field’s layout and its separately stored reflection name.',
+    title: 'InstanceFieldInfo — поле экземпляра в рефлексии',
+    status: 'В автономном JIT используется только сериализатором; физические массивы полей TypeInfo используются в работе',
+    what: '16-байтовая запись рефлексии с выравниванием по 8 байтам. Идентифицирует физическое поле по индексу, не повторяя его имя, тип или смещение.',
+    why: 'Один физический индекс связывает флаги и аннотации рефлексии с раскладкой поля и его отдельно хранимым именем.',
     runtime: [
-      'Select a logical field with an instanceFieldIndex and validate it against the physical field count; static storage is not allowed on this record.',
-      'Write the name into the separate physical-indexed name table and the metadata into a 16-byte slot.',
-      'Place a rel64 to this record in the instance-field group of ordinary reflection.'
+      'Выбрать логическое поле с instanceFieldIndex и проверить индекс по числу физических полей. Для этой записи статическое хранилище недопустимо.',
+      'Записать имя в отдельную таблицу, индексируемую по физическим полям, а метаданные — в 16-байтовую ячейку.',
+      'Поместить ссылку rel64 на запись в группу полей экземпляра в данных обычной рефлексии.'
     ],
-    model: 'Logical: ReflectedField with instanceFieldIndex and no staticAddress;\nNative: InstanceFieldInfo { u32 flags, physicalFieldIndex; abs64 annotation; };',
+    model: 'Логический формат: ReflectedField с instanceFieldIndex и без staticAddress;\nНативный формат: InstanceFieldInfo { u32 flags, physicalFieldIndex; abs64 annotation; };',
     encoding: [
-      { at: '0', width: '4', field: 'Flags', meaning: 'u32 field reflection flags.' },
-      { at: '4', width: '4', field: 'Physical field index', meaning: 'u32 index into physical field layout and the name array; not a byte offset or reflection ordinal.' },
-      { at: '8', width: '8', field: 'Annotation', meaning: 'Optional absolute annotation code address.' }
+      { at: '0', width: '4', field: 'Флаги', meaning: 'Флаги рефлексии поля (u32).' },
+      { at: '4', width: '4', field: 'Индекс физического поля', meaning: 'Индекс u32 в физической раскладке полей и массиве имён; это не байтовое смещение и не порядковый номер в данных рефлексии.' },
+      { at: '8', width: '8', field: 'Аннотация', meaning: 'Необязательный абсолютный адрес кода аннотации.' }
     ],
     notes: [
-      'For physical field i, the name reference is at names + 8*i; all unnamed physical slots refer to an empty string. Concrete field types and offsets live in the enclosing TypeInfo’s two physical arrays.'
+      'Для физического поля i ссылка на имя находится по адресу names + 8*i. Все ячейки без имени ссылаются на пустую строку. Конкретные типы и смещения полей находятся в двух физических массивах содержащего их TypeInfo.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:124', 'src/Codegen/Metadata/ReflectionEncoding.cpp:146', 'src/Codegen/Metadata/TypeEncoding.cpp:79']
   },
   {
     id: 'static-field-reflection',
-    title: 'StaticFieldInfo — reflected static field or global',
-    status: 'Serializer-only in standalone',
-    what: 'A 40-byte, 8-byte-aligned record containing a static field’s concrete type, storage address, and annotation. Package globals use the same record.',
-    why: 'A static value has no instance payload index; reflection needs the location of its separate storage.',
+    title: 'StaticFieldInfo — статическое поле или глобальная переменная в рефлексии',
+    status: 'В автономном JIT используется только сериализатором',
+    what: '40-байтовая запись с выравниванием по 8 байтам. Содержит конкретный тип статического поля, адрес его хранилища и аннотацию. Глобальные переменные пакета используют ту же запись.',
+    why: 'У статического значения нет индекса в полезной нагрузке экземпляра; для рефлексии нужен адрес его отдельного хранилища.',
     runtime: [
-      'Validate that the logical field has a nonzero static storage address and no instance index.',
-      'Write the type pointer and supplied storage address, then link the record from ordinary reflection or the package global table.',
-      'Standalone does not publish these reflection records or turn them into static-root registrations.'
+      'Проверить, что у логического поля есть ненулевой адрес статического хранилища и нет индекса поля экземпляра.',
+      'Записать указатель на тип и предоставленный адрес хранилища, затем сослаться на запись из данных обычной рефлексии или таблицы глобальных переменных пакета.',
+      'Автономный JIT не публикует эти записи рефлексии и не регистрирует по ним статические корни GC.'
     ],
-    model: 'Logical: ReflectedField with TypeRef type, staticAddress, and no instanceFieldIndex;\nNative: StaticFieldInfo { rel64 name; u32 flags; u8 pad[4]; abs64 type, storage, annotation; };',
+    model: 'Логический формат: ReflectedField с TypeRef type и staticAddress, без instanceFieldIndex;\nНативный формат: StaticFieldInfo { rel64 name; u32 flags; u8 pad[4]; abs64 type, storage, annotation; };',
     encoding: [
-      { at: '0', width: '8', field: 'Name', meaning: 'rel64 to a NUL-terminated name.' },
-      { at: '8', width: '4', field: 'Flags', meaning: 'u32 field reflection flags.' },
-      { at: '12', width: '4', field: 'Padding', meaning: 'Left zero.' },
-      { at: '16', width: '8', field: 'Type', meaning: 'abs64 to TypeInfo.' },
-      { at: '24', width: '8', field: 'Storage', meaning: 'Nonzero absolute address of the static storage, not its contents.' },
-      { at: '32', width: '8', field: 'Annotation', meaning: 'Optional absolute annotation code address.' }
+      { at: '0', width: '8', field: 'Имя', meaning: 'rel64 на имя, завершающееся NUL.' },
+      { at: '8', width: '4', field: 'Флаги', meaning: 'Флаги рефлексии поля (u32).' },
+      { at: '12', width: '4', field: 'Байты выравнивания', meaning: 'Остаются нулевыми.' },
+      { at: '16', width: '8', field: 'Тип', meaning: 'abs64 на TypeInfo.' },
+      { at: '24', width: '8', field: 'Хранилище', meaning: 'Ненулевой абсолютный адрес статического хранилища, а не его содержимое.' },
+      { at: '32', width: '8', field: 'Аннотация', meaning: 'Необязательный абсолютный адрес кода аннотации.' }
     ],
     notes: [
-      'This record is for reflection; static GC root slots are an independent out-of-band list.'
+      'Запись предназначена для рефлексии. Ячейки статических корней GC образуют независимый внебуферный список.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:81', 'src/Codegen/Metadata/ReflectionEncoding.cpp:154', 'src/Codegen/Metadata/ReflectionEncoding.cpp:298', 'src/Codegen/Metadata/ModuleEncoding.cpp:99']
   },
   {
     id: 'package-reflection',
-    title: 'PackageInfo — reflected package members',
-    status: 'Serializer-only in standalone; native package loading is separate',
-    what: 'A package reflection record with a 72-byte header aligned to 16 bytes and a counted tail for declared types, templates, functions, and globals.',
-    why: 'It gives native reflection a package-level index of metadata objects; it is not a loader descriptor or an initializer list.',
+    title: 'PackageInfo — члены пакета в рефлексии',
+    status: 'В автономном JIT используется только сериализатором; нативные пакеты загружаются отдельно',
+    what: 'Запись рефлексии пакета: 72-байтовый заголовок с выравниванием по 16 байтам и следующий за ним массив объявленных типов, шаблонов, функций и глобальных переменных с явно заданными счётчиками.',
+    why: 'Нативная рефлексия получает индекс объектов метаданных на уровне пакета. Это не дескриптор загрузчика и не список инициализаторов.',
     runtime: [
-      'Reserve the header and member tail; group declared types into concrete types then templates, preserving input order within each group.',
-      'Emit function MethodInfo and global StaticFieldInfo and link them with rel64 tail words.',
-      'Fix up local pointers and return the PackageInfo address in the package vector. Standalone instead relies on the native SDK loader for imported packages.'
+      'Зарезервировать заголовок и массив членов. Разделить объявленные типы на конкретные типы и шаблоны, в этом порядке, сохранив входной порядок внутри каждой группы.',
+      'Записать MethodInfo функций и StaticFieldInfo глобальных переменных, а ссылки rel64 на них поместить в массив после заголовка.',
+      'Скорректировать локальные указатели и вернуть адрес PackageInfo в векторе пакетов. Для импортируемых пакетов автономный JIT вместо этого использует нативный загрузчик SDK.'
     ],
-    model: 'Logical: PackageInfo { string name, module, version; TypeTarget declaredTypes[]; ReflectedField globals[]; ReflectedFunction functions[]; };\nNative: PackageInfo { u8 reserved0[8]; u32 types, templates, functions, globals; u8 isValid; u8 pad[7]; rel64 module, name, version; u8 reserved1[16]; /* mixed 8-byte member tail */ };',
+    model: 'Логический формат: PackageInfo { string name, module, version; TypeTarget declaredTypes[]; ReflectedField globals[]; ReflectedFunction functions[]; };\nНативный формат: PackageInfo { u8 reserved0[8]; u32 types, templates, functions, globals; u8 isValid; u8 pad[7]; rel64 module, name, version; u8 reserved1[16]; /* массив разнотипных 8-байтовых ссылок на члены */ };',
     encoding: [
-      { at: '0', width: '8', field: 'Reserved', meaning: 'Left zero.' },
-      { at: '8', width: '4', field: 'Type count', meaning: 'u32 number of declared concrete TypeInfo entries.' },
-      { at: '12', width: '4', field: 'Template count', meaning: 'u32 number of declared TypeTemplate entries.' },
-      { at: '16', width: '4', field: 'Function count', meaning: 'u32 number of reflected package functions.' },
-      { at: '20', width: '4', field: 'Global count', meaning: 'u32 number of reflected global fields.' },
-      { at: '24', width: '1', field: 'Valid', meaning: 'u8 literal 1.' },
-      { at: '25', width: '7', field: 'Padding', meaning: 'Left zero.' },
-      { at: '32', width: '8', field: 'Module', meaning: 'rel64 to the module string.' },
-      { at: '40', width: '8', field: 'Package name', meaning: 'rel64 to the package name string.' },
-      { at: '48', width: '8', field: 'Version', meaning: 'rel64 to the package version string.' },
-      { at: '56', width: '16', field: 'Reserved', meaning: 'Left zero before the tail at byte 72.' }
+      { at: '0', width: '8', field: 'Зарезервировано', meaning: 'Остаётся нулевым.' },
+      { at: '8', width: '4', field: 'Число типов', meaning: 'Число записей объявленных конкретных TypeInfo (u32).' },
+      { at: '12', width: '4', field: 'Число шаблонов', meaning: 'Число записей объявленных TypeTemplate (u32).' },
+      { at: '16', width: '4', field: 'Число функций', meaning: 'Число отражаемых функций пакета (u32).' },
+      { at: '20', width: '4', field: 'Число глобальных переменных', meaning: 'Число отражаемых глобальных полей (u32).' },
+      { at: '24', width: '1', field: 'Признак действительности', meaning: 'Литерал 1 (u8).' },
+      { at: '25', width: '7', field: 'Байты выравнивания', meaning: 'Остаются нулевыми.' },
+      { at: '32', width: '8', field: 'Модуль', meaning: 'rel64 на строку модуля.' },
+      { at: '40', width: '8', field: 'Имя пакета', meaning: 'rel64 на строку имени пакета.' },
+      { at: '48', width: '8', field: 'Версия', meaning: 'rel64 на строку версии пакета.' },
+      { at: '56', width: '16', field: 'Зарезервировано', meaning: 'Остаётся нулевым до массива, начинающегося с байта 72.' }
     ],
     notes: [
-      'At byte 72 the tail contains, in order: abs64 TypeInfo pointers, abs64 TypeTemplate pointers, rel64 MethodInfo references for functions, and rel64 StaticFieldInfo references for globals. Each word is 8 bytes, and the total reservation is 72 + 8*sum(counts).',
-      'These globals do not register static roots, and these functions are reflection records rather than executable descriptor blobs. Native SDK loading follows a different path.'
+      'С байта 72 идут в порядке: указатели abs64 на TypeInfo, указатели abs64 на TypeTemplate, ссылки rel64 на MethodInfo функций и ссылки rel64 на StaticFieldInfo глобальных переменных. Размер слова — 8 байт; всего резервируется 72 + 8*sum(counts).',
+      'Эти записи глобальных переменных не регистрируют статические корни, а записи функций предназначены для рефлексии и не являются двоичными дескрипторами исполняемого кода. Нативный загрузчик SDK работает отдельно.'
     ],
     sources: ['src/Codegen/Metadata/ReflectionEncoding.cpp:259', 'src/Codegen/Metadata/ModuleEncoding.cpp:69', 'src/Runtime/NativePackageLoader.cpp:70']
   },
   {
     id: 'string-literal-backing',
-    title: 'String literal backing',
-    status: 'Conditional runtime-adjacent data — active for literals, not emitted module metadata',
-    what: 'A runtime-owned, cached backing block matching native RawArray<UInt8> layout: a TypeInfo pointer and byte length followed by raw literal bytes.',
-    why: 'Generated code can put a stable backing pointer in the String value without allocating or copying the literal on every execution.',
+    title: 'Хранилище строковых литералов',
+    status: 'Используется для литералов; данные среды выполнения, а не сериализуемые метаданные модуля',
+    what: 'Кэшируемый блок среды выполнения, соответствующий нативной раскладке RawArray<UInt8>: указатель на TypeInfo, длина в байтах и исходные байты литерала.',
+    why: 'Сгенерированный код может поместить стабильный указатель на хранилище в значение String, не выделяя память и не копируя литерал при каждом выполнении.',
     runtime: [
-      'Reject local-region string literals and literal lengths above UINT32_MAX. Look for an existing backing with identical bytes.',
-      'On a cache miss, resolve the native RawArray template and UInt8 TypeInfo, request RawArray<UInt8> from the runtime, then allocate and fill the backing.',
-      'Generate stores to the String frame value: myData = backing address, start = 0, length = byte count.',
-      'Retain the cached blocks in CangjieRuntime through FiniCJRuntime.'
+      'Отклонить строковые литералы в локальных регионах и литералы длиннее UINT32_MAX. Найти существующий блок с такими же байтами.',
+      'При промахе кэша разрешить нативный шаблон RawArray и TypeInfo для UInt8, запросить у среды выполнения RawArray<UInt8>, выделить и заполнить блок.',
+      'Сгенерировать запись в значение String в кадре: myData = адрес блока, start = 0, length = число байт.',
+      'Хранить кэшированные блоки в CangjieRuntime до завершения FiniCJRuntime.'
     ],
-    model: 'Runtime backing (not serialized): { RawArray<UInt8>_TypeInfo* typeInfo; u64 byteLength; u8 bytes[byteLength]; };\nGenerated String value: { abs64 myData; u32 start; u32 length; }; // actual field offsets come from the String layout',
+    model: 'Хранилище среды выполнения (не сериализуется): { RawArray<UInt8>_TypeInfo* typeInfo; u64 byteLength; u8 bytes[byteLength]; };\nСгенерированное значение String: { abs64 myData; u32 start; u32 length; }; // фактические смещения полей определяются раскладкой String',
     encoding: [
-      { at: '0', width: '8', field: 'Array TypeInfo', meaning: 'Native pointer to the runtime’s RawArray<UInt8> TypeInfo.' },
-      { at: '8', width: '8', field: 'Byte length', meaning: 'u64 length in the backing header; the JIT caps lengths at 2^32 − 1 because the String value stores u32 length.' }
+      { at: '0', width: '8', field: 'TypeInfo массива', meaning: 'Нативный указатель на TypeInfo массива RawArray<UInt8> из среды выполнения.' },
+      { at: '8', width: '8', field: 'Длина в байтах', meaning: 'Длина u64 в заголовке хранилища; JIT ограничивает длину значением 2^32 − 1, поскольку значение String хранит длину в поле u32.' }
     ],
     notes: [
-      'Starting at byte 16, there are exactly byteLength raw bytes: no terminator or metadata string encoding. Embedded zero bytes are part of the content and cache key.',
-      'The backing is allocated and cached outside ModuleMetadata, not placed in the native metadata buffer or added to the static root slot list. Its TypeInfo is also runtime-created, not a local emitted record.'
+      'С байта 16 идут ровно byteLength исходных байт, без терминатора и без кодировки строк метаданных. Внутренние нулевые байты остаются частью содержимого и ключа кэша.',
+      'Блок выделяется и кэшируется вне ModuleMetadata: его не записывают в нативный буфер метаданных и не добавляют в список ячеек статических корней. Его TypeInfo также создаёт среда выполнения, а не локальный сериализатор.'
     ],
     sources: ['src/Runtime/CangjieRuntime.cpp:31', 'src/Runtime/CangjieRuntime.cpp:379', 'src/Runtime/CangjieRuntime.cpp:454', 'src/Runtime/NativePackageLoader.cpp:130', 'src/Codegen/Expression/Memory/CompileConstant.cpp:11']
   }
