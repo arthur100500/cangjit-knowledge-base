@@ -204,6 +204,11 @@ async function main() {
     await writeDocument(name, await fs.readFile(path.join(__dirname, file), 'utf8'));
   }
 
+  for (const asset of ['index.html', 'style.css', 'app.js', 'examples.js', 'function-records.js', 'type-records.js']) {
+    const file = path.join('metadata', asset);
+    await writeDocument(file, await fs.readFile(path.join(root, file), 'utf8'));
+  }
+
   console.log(`Built dashboard: ${documents.length} documents, ${tasks.length} tasks, ${classesData.classes.length} classes`);
 }
 

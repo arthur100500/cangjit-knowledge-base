@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Cangjie JIT Metadata Atlas</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="function-records.js"></script>
+  <script defer src="type-records.js"></script>
+  <script defer src="examples.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Reference navigation">
+      <a class="brand" href="#top">CJ<span>/</span>JIT <small>Knowledge base</small></a>
+      <label class="search" for="search">Find a record<input id="search" type="search" placeholder="GC, rel32, TypeInfo…"></label>
+      <p class="muted search-status" id="search-status" role="status" hidden></p>
+      <details id="record-index" open>
+        <summary>Record index</summary>
+        <nav id="toc" aria-label="Metadata index"><a href="#lab">Byte lab</a></nav>
+      </details>
+    </aside>
+    <main id="content">
+      <header class="hero" id="top">
+        <p class="eyebrow">Standalone backend / Linux x86-64</p>
+        <h1>Metadata Atlas</h1>
+        <p class="intro">Follow a machine PC to its stack map, or an object pointer to its <code>TypeInfo</code>. Then read the exact bytes that make each lookup possible.</p>
+        <div class="routes">
+          <a href="#functions"><small>01 / EXECUTABLE IMAGE</small><strong>Find the object</strong><span>PC → function descriptor → live root slot</span></a>
+          <a href="#types"><small>02 / NATIVE TYPE IMAGE</small><strong>Describe the object</strong><span>Object header → TypeInfo → reference fields and dispatch</span></a>
+        </div>
+        <p class="scope">This atlas documents <code>cangjie-jit-standalone</code>. Active records, conditional payloads, and serializer-only formats are marked separately. C-like models show meaning; the wire maps give encoded sizes and offsets. Reader references point to the sibling runtime source, not a particular installed SDK binary.</p>
+      </header>
+      <noscript><p class="panel">JavaScript is required for the local record index and byte inspector. The record data is in <code>function-records.js</code> and <code>type-records.js</code>.</p></noscript>
+      <section id="lab" aria-labelledby="lab-title">
+        <p class="eyebrow">Interactive / Select a field</p>
+        <h2 id="lab-title">Byte lab</h2>
+        <p>These are small, deterministic specimens, not a process memory dump. Pick a field to highlight its position in the byte stream and see its bits.</p>
+        <div class="panel lab">
+          <label for="example">Specimen</label>
+          <select id="example"></select>
+          <label class="toggle" id="growth-control" hidden><input type="checkbox" id="growth"> Stack-growth columns</label>
+          <label class="toggle" id="bitmap-control" hidden><input type="checkbox" id="wide-bitmap"> Include reference bit 63</label>
+          <p id="example-summary" class="muted"></p>
+          <p id="example-reference"></p>
+          <div class="lab-view">
+            <div class="field-list" id="example-fields" aria-label="Encoded fields"></div>
+            <div class="dump-view">
+              <div class="hex-dump" id="example-bytes" aria-hidden="true"></div>
+              <pre class="sr-only" id="accessible-bytes" aria-label="Complete hex dump"></pre>
+              <p class="muted bit-legend">Each byte is shown least-significant bit first below. Hex above uses ordinary byte notation.</p>
+              <div id="example-detail" class="readout" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="functions" aria-labelledby="functions-title">
+        <p class="eyebrow">01 / Executable image</p>
+        <h2 id="functions-title">Function metadata</h2>
+        <p>A descriptor beside the machine code describes stack walking, garbage collection, stack relocation, exceptions, and trace information.</p>
+        <div id="function-records"></div>
+      </section>
+      <section id="types" aria-labelledby="types-title">
+        <p class="eyebrow">02 / Native type image</p>
+        <h2 id="types-title">Type and module metadata</h2>
+        <p>Separate writable records describe object payloads, type identity, dispatch, and optional reflection and package data.</p>
+        <div id="type-records"></div>
+      </section>
+      <footer>Paths beginning <code>src/</code> refer to the standalone backend. Paths beginning <code>runtime/src/</code> refer to the Cangjie runtime. Local file links assume sibling checkouts.</footer>
+    </main>
+  </div>
+</body>
+</html>

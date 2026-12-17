@@ -1,5 +1,6 @@
-# [TODO] Verify local-finalizer exceptional and escaped-address paths
+# [CLOSED] JIT local-finalizer frontier verification deferred
 
-`LocalFinalizerFrontier` follows named and indexed element references and now tracks whether registration succeeded on every incoming path, including failed `TryAllocate` edges. Native/JIT comparisons passed for saved local-finalizer loop and GC examples, but the failed-allocation merge and every escaped-address/exception edge have not been exercised.
+The JIT local-finalizer frontier and its early removal calls were removed; exceptional-edge and escaped-address frontier tests no longer apply to the current pipeline. The current decision preserves runtime registration and defers removal to local-region lifecycle handling; see `arch/jit-local-finalizer-deferral.md`.
 
-Construct behavioral fixtures for failed allocation followed by a merge, throwing constructors and methods, shared landing pads, loop re-entry, escaped slot addresses and finalizers that trigger GC. Verify exactly-once removal, order, live roots, and pending exception preservation. Compare the native finalizer-frontier rules; keep conservative region-end retention where escape cannot be tracked.
+Closed: The JIT frontier was removed rather than further tested; runtime region-end processing remains unverified in the inspected JIT sources.
+

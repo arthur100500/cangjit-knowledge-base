@@ -1,0 +1,5 @@
+# Is JIT object allocation recorded as a safepoint?
+
+Runtime class-object allocation is recorded as a safepoint: `src/JIT/X86_64/Codegen/Expression/CompileObject.cpp::CompileAllocation` emits the allocation runtime call and immediately invokes `SafepointRecorder::Record(expression)` before storing the returned object. `CompileObjectAllocate` routes both `Allocate` and `TryAllocate` through this path. `SafepointRecorder::Record` computes liveness and records GC and stack roots in function metadata (`src/JIT/X86_64/RuntimeMetadata/SafepointRecorder.cpp`). This establishes metadata recording, not independently verified runtime GC integration or cooperative polling.
+
+The separate `CompileAllocate` in `src/JIT/X86_64/Memory/MemoryEmitter.cpp` handles stack allocation or an indirect-return destination and does not emit a runtime allocation call or record a safepoint. The dynamically generated type-size query before an object allocation and the local finalizer registration call after it do not have a `Record` call at their respective call sites.

@@ -7,3 +7,5 @@ Preserve genuine errors for unsupported CHIR and ABI forms, resource and runtime
 The accepted scope covers CFG successor and entry-liveness consistency, float operation dispatch, lazy-call transitions and call-site publication, ABI placement consumed by call and function lowering, and proven internal CFG/value/frontier consistency in safepoint and finalizer analysis. Establish each producer contract before asserting it; a condition that is not proven remains recoverable. No new classes are introduced.
 
 The alternative of asserting every failed check was rejected because external inputs, unsupported features, and resource limits can legitimately fail. Unconditionally deleting defensive guards was rejected because assertions can be disabled.
+
+2026-11-27: the release-fallback clause and the coherent-failed-state requirement are superseded by `arch/jit-failure-policy.md` — bug checks become always-on fatal checks and the retained release paths are removed with that change. The assertion scope and the producer-contract rule stay in force.

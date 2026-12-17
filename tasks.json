@@ -207,4 +207,40 @@
     "source": "arch/jit-typed-memory-move.md",
     "dependsOn": ["jit-integer-util"]
   }
+,
+  {
+    "id": "explain-jit-local-finalizers",
+    "title": "Explain JIT local finalizers",
+    "status": "done",
+    "description": "Documented the per-function local-finalizer frontier, runtime registration/removal, control-flow edge handling, exceptional paths, and known verification gaps.",
+    "source": "ai-docs/local-finalizers.md",
+    "dependsOn": []
+  }
+  ,
+  {
+    "id": "jit-local-finalizer-deferral",
+    "title": "Defer JIT local-finalizer removal",
+    "status": "done",
+    "description": "Removed early cleanup while retaining registration and region lifecycle. `./build.sh --product cjc` succeeded; all 12 affected JIT translation units compiled; `libCangjieJIT.a` linked. Numbered JIT examples 01-10 each exited 0.",
+    "source": "arch/jit-local-finalizer-deferral.md",
+    "dependsOn": []
+  }
+,
+  {
+    "id": "survey-jit-mvp-optional-functionality",
+    "title": "Survey optional JIT functionality",
+    "status": "done",
+    "description": "Classified optional JIT features and correctness dependencies; updated the interference-graph recommendation to preserve it as input for the planned better register allocator.",
+    "source": "ai-docs/jit-mvp-optional-functionality.md",
+    "dependsOn": []
+  }
+  ,
+  {
+    "id": "jit-failure-policy",
+    "title": "Remove JIT error-return plumbing",
+    "status": "in-progress",
+    "description": "Convert JIT-internal failure returns and sticky-Fail plumbing to always-on fatal checks; keep environment errors (bootstrap, imported symbol and package lookups, host out-of-memory) reaching the compiler boundary. Gate 2 shape presented, awaiting acceptance.",
+    "source": "arch/jit-failure-policy.md",
+    "dependsOn": []
+  }
 ]

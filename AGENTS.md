@@ -162,6 +162,9 @@ in a batch at session end:
     be implemented in `CompileFunction`.
 * Avoid checks for impossible or corrupted states, such as unrealistic overflow or null checks. Use `CJC_ASSERT` only when an invariant genuinely needs asserting.
 * Avoid documentation unless it explains non-trivial behavior or a high-level algorithm. Keep necessary comments brief; use examples and lists where they clarify.
+* Use fixed-width integer types such as `int64_t` and `uint32_t`; use `uint8_t` for bytes.
+* Use `size_t` only for sizes and indices.
+* Use `auto` for pointer declarations; do not write `const auto*` because the pointer type is inferred.
 
 
 ## Change pipeline for cangjit

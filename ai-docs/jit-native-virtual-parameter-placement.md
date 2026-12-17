@@ -1,0 +1,9 @@
+Explains the difference between native and virtual System V parameter placement in the JIT.
+
+`src/JIT/X86_64/ABI/SystemVCallingConvention.cpp` implements both through `ComputePlacement`. Native placement uses the function's override source type when present, otherwise its function type; its generic parameter count and static attribute come from the function, and supplementary base pointers are enabled. Virtual placement uses the dynamic dispatch callee and method type, the count of instantiated type arguments, and the caller-provided static flag; supplementary base pointers are enabled only for non-static dispatch.
+
+Both place the return first, then explicit arguments and applicable supplementary base pointers, then hidden generic, outer and static-this type information. The selected ABI type controls classification and return placement; explicit locations are keyed by callee parameters. See `SystemVCallingConvention.h` for `ParameterPlacement`, `CompileApply.cpp` for direct calls, `CompileInvoke.cpp` for dynamic dispatch, and `CompileFunction.cpp` for native entry.
+
+AOT evidence: `src/CodeGen/Base/CGTypes/CGFunctionType.cpp:122-145` adds a base pointer immediately after a reference-to-struct-or-tuple parameter when enabled; `src/CodeGen/CJNative/CJNativeIRBuilder.cpp:167-219` supplies a tracked base, null for a local, or a 0x1 marker for a nonlocal when no base is tracked. `src/CodeGen/CGFunction.cpp:182-186` associates the incoming base with its reference. `src/CodeGen/Base/TupleExprImpl.cpp:83-95` records a tuple as the base of an address into it.
+
+`src/CodeGen/Base/InvokeImpl.cpp:133-156` passes true for instance invocation and false for static invocation in TypeExtraInfo, but `CGFunctionType.cpp:41-49` does not copy that flag into `allowBasePtr`, whose member default is true in `CGFunctionType.h`. Thus the actual effect of the static-invoke flag is not established by its call site alone.
