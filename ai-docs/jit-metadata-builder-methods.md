@@ -1,25 +1,30 @@
 # JIT function metadata: a quick guide
 
-Machine code tells the CPU what to do. **Function metadata tells the Cangjie runtime how to inspect that code while it runs.** Each JIT-compiled function and resolver stub has a descriptor: a small record stored next to its machine code.
+## 1. Why it is needed
 
-## What the runtime needs to know
+When the runtime triggers garbage collection, the collector walks the suspended thread's stack to find references that are still live. It reads frames without removing them. The contents of a register or stack slot alone cannot tell the collector whether it holds a live reference. The JIT records that information so the runtime can read the frame precisely.
 
-| Question | What the descriptor contains |
-| --- | --- |
-| How do I walk this stack frame? | The frame size and where any saved registers are stored. |
-| Where are the live object references? | A **stack map** for each *safepoint*, a code position where the runtime can inspect the frame. The map lists registers and stack slots, not the values in them. |
-| Where should an exception go? | An optional table that maps code ranges to handlers or cleanup code. |
-| What should I show in a stack trace? | The function name, source file, and available line information. |
+## 2. What it contains
 
-For example, a map at the return address of an allocation call can say “the live object reference is in the slot 16 bytes below `rbp`.” The garbage collector reads the reference from that slot. It does not scan every slot or reuse the same map for another code position.
+A **function descriptor** is a record next to the generated code. It gives the runtime access to:
 
-## How the runtime finds it
+- **Frame information:** the frame size and where saved registers are stored.
+- [**Safepoints**](https://arthur100500.github.io/cangjit-knowledge-base/metadata/index.html#stack-map-rows): code positions where the runtime can inspect the frame. The stack map lists the live reference locations at each safepoint.
+- [**Exception information**](https://arthur100500.github.io/cangjit-knowledge-base/metadata/index.html#exception-lsda), if present: protected code ranges, catch types, and handler locations.
+- **Trace information:** function name, source file, and available line numbers.
 
-1. **Record.** While emitting code, the JIT fills in a `FunctionMetadata` object with frame, safepoint, and exception information.
-2. **Encode and publish.** The compiler calls `Serialize` first to size the descriptor, then again with the final executable addresses. It writes the resulting descriptor and four-byte link into the same allocation as the machine code.
-3. **Look up.** The runtime reads the four bytes immediately before the function entry. They give the distance from that four-byte word to the descriptor. For a stack map, the runtime then looks up the exact code offset.
+## 3. How the runtime uses it
 
-`FunctionMetadata` produces bytes; the publishing code allocates and writes them. This is **function** metadata, not `TypeInfo`: `TypeInfo` describes types for operations such as object allocation and dispatch.
+For each managed frame it examines, the runtime identifies the function entry and follows the link just before it to the descriptor. The task determines which table it reads.
+
+- **GC:** Find the exact safepoint row for the saved return address. For example, the row can say that the slot at `rbp - 16` holds a live reference. Read the value from that slot and use it as a root to mark reachable objects. Continue to the caller's frame.
+- **Exception handling:** Look up the protected range containing the call, using the return address minus one. Check whether a catch in that range matches the thrown type. If it does, unwind to that frame and transfer control to the handler. Otherwise continue the search in the caller.
+
+## 4. Binary representation
+
+The allocation contains a **four-byte prefix → machine code → alignment padding → descriptor**. The prefix is a signed little-endian offset measured from the prefix itself at `entry - 4`. The descriptor header locates the trace data, stack map, and optional exception table.
+
+**Separate concern:** After GC finds an object, it uses the object's `TypeInfo`, not the function descriptor, to find references in its fields.
 
 **More detail:** [Byte layout and ABI rules](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-docs/jit-metadata-layout.md) · [JIT stack frame](https://github.com/arthur100500/cangjit-knowledge-base/blob/main/ai-insights/abi-stack-frames.md) · [Standalone JIT visual examples in Russian](https://arthur100500.github.io/cangjit-knowledge-base/metadata/index.html).
 

@@ -38,7 +38,7 @@ section { margin-top: 2.5rem; }
   content: "→" / ""; position: absolute; inset-inline-start: 100%; top: 50%; width: 1.8rem;
   transform: translateY(-50%); text-align: center; color: var(--accent); font-size: 1.25rem;
 }
-.lookup h3 { font-size: 1rem; }
+.lookup :is(h3, h4) { font-size: 1rem; line-height: 1.13; margin: 0 0 .65rem; }
 .lookup pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .lookup mark, .memory .read-slot { color: var(--accent); background: var(--raised); }
 .lookup p { font-size: .875rem; margin: .55rem 0 0; }

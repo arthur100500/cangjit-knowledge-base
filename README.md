@@ -14,7 +14,8 @@ gates, build via `./build.sh`, examples verification).
 - `arch/` — accepted architecture decisions.
 - `tasks.json` — task board (dashboard input; dashboard source in `dashboard/`).
 - [`metadata/`](metadata/index.html) — Russian-language atlas for the standalone
-  backend: two visual lookup examples, a byte inspector, and a record reference.
+  backend: why function metadata is needed, what it contains, how the runtime
+  uses it, and a byte inspector and record reference.
   Open `metadata/index.html` directly, or select **Атлас метаданных** under Knowledge
   on the dashboard.
 

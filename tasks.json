@@ -1,5 +1,13 @@
 [
   {
+    "id": "function-metadata-reading-order",
+    "title": "Explain function metadata in reading order",
+    "status": "done",
+    "description": "Starts with why GC needs function metadata, lists the records, follows GC and exception lookups, and then shows binary representation. Keeps TypeInfo in a separate section.",
+    "source": "ai-docs/jit-metadata-builder-methods.md",
+    "dependsOn": []
+  },
+  {
     "id": "metadata-atlas-worked-examples",
     "title": "Explain metadata lookups with visual examples",
     "status": "done",

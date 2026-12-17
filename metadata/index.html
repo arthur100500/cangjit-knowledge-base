@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>Атлас метаданных Cangjie JIT</title>
+  <title>Метаданные функций — атлас Cangjie JIT</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="function-records.js"></script>
   <script defer src="type-records.js"></script>
@@ -15,82 +15,115 @@
   <a class="skip" href="#content">Перейти к содержанию</a>
   <main id="content">
     <header id="top">
-      <h1>Атлас метаданных</h1>
-      <p>Машинный код выполняется процессором. Метаданные помогают среде выполнения найти ссылки: в стеке и внутри объектов.</p>
+      <h1>Метаданные функций JIT</h1>
       <p class="muted"><code>cangjie-jit-standalone</code> · Linux x86-64</p>
     </header>
 
     <nav class="contents" aria-labelledby="contents-title">
       <h2 id="contents-title">Содержание</h2>
       <ol>
-        <li><a href="#functions">Как найти ссылку в стеке</a></li>
-        <li><a href="#types">Как найти ссылку внутри объекта</a></li>
-        <li><a href="#lab">Как выглядят байты</a></li>
-        <li><a href="#reference">Справочник записей</a></li>
+        <li><a href="#functions">Зачем нужны метаданные</a></li>
+        <li><a href="#what">Что в них записано</a></li>
+        <li><a href="#runtime">Как рантайм их использует</a></li>
+        <li><a href="#binary">Двоичное представление</a></li>
       </ol>
+      <p><a href="#types">Отдельно: метаданные типов</a> · <a href="#reference">Справочник записей</a></p>
     </nav>
 
     <section id="functions" aria-labelledby="functions-title">
-      <h2 id="functions-title">Как найти ссылку в стеке</h2>
+      <h2 id="functions-title">1. Зачем нужны метаданные</h2>
+      <p>Во время работы программы рантайм может запустить сборку мусора. Сборщик обходит кадры стека остановленного потока, чтобы найти ссылки на объекты, которые ещё нужны программе. Он читает кадры, но не снимает их со стека.</p>
+      <p>По содержимому регистра или слота стека не всегда понятно, лежит там живая ссылка или обычное число. Поэтому JIT сохраняет <strong>метаданные функции</strong>: сведения, по которым рантайм может разобрать её кадр.</p>
+    </section>
+
+    <section id="what" aria-labelledby="what-title">
+      <h2 id="what-title">2. Что в них записано</h2>
+      <p>Для тела функции JIT сохраняет запись рядом с машинным кодом — <strong>дескриптор функции</strong>. Через него рантайм получает:</p>
+      <ul>
+        <li><a href="#stack-map-prologue">Описание кадра</a> — его размер и места сохранения регистров.</li>
+        <li><a href="#stack-map-rows">Список безопасных точек</a> — адресов, где рантайм может читать кадр. Для каждой точки <strong>карта стека</strong> указывает регистры и слоты с живыми ссылками.</li>
+        <li><a href="#exception-lsda">Таблицу исключений</a>, если у функции есть защищённые вызовы: диапазоны кода, типы <code>catch</code> и адреса обработчиков.</li>
+        <li><a href="#function-trace-info">Имя функции и файл</a>, а также <a href="#stack-map-lines">номера строк</a> для трассировки стека.</li>
+      </ul>
+    </section>
+
+    <section id="runtime" aria-labelledby="runtime-title">
+      <h2 id="runtime-title">3. Как рантайм их использует</h2>
+      <p>Обходя управляемый кадр, рантайм узнаёт начало функции и адрес возврата. По ссылке перед точкой входа он находит дескриптор. Дальше выбор таблицы зависит от цели обхода.</p>
+
+      <h3 id="gc">Сборка мусора: найти корни</h3>
       <p>Если <code>maybeCollect()</code> запустит сборку мусора, сборщику нужно найти <code>box</code>: после вызова эта ссылка ещё нужна.</p>
       <ol class="lookup" aria-label="Пример поиска ссылки в стеке" role="list">
         <li>
-          <h3>1. Вызов в коде</h3>
+          <h4>Вызов в коде</h4>
           <pre><code>func demo(box: Box) {
     <mark>maybeCollect()</mark>
     consume(box)
 }</code></pre>
         </li>
         <li>
-          <h3>2. Запись карты стека</h3>
+          <h4>Точная запись карты стека</h4>
           <pre><code><mark>entry + 0x23</mark>
   → ссылка по rbp − 16</code></pre>
-          <p>Сборщик берёт карту стека из дескриптора функции и ищет запись для адреса возврата — сразу после вызова.</p>
+          <p>Ключ — адрес сразу после вызова. Сборщик ищет точное совпадение, а не ближайшую строку карты.</p>
         </li>
         <li>
-          <h3>3. Слот в стеке</h3>
+          <h4>Корень в стеке</h4>
           <dl class="memory">
             <div><dt><code>rbp − 8</code></dt><dd>метка кадра</dd></div>
             <div class="read-slot"><dt><code>rbp − 16</code></dt><dd>ссылка <code>box</code></dd></div>
           </dl>
-          <p>Карта указывает, где лежит ссылка. Саму ссылку сборщик читает из стека.</p>
+          <p>Сборщик читает ссылку из слота и от неё помечает достижимые объекты как живые.</p>
         </li>
       </ol>
-      <p class="example-note">Адрес и слот взяты для примера. <a href="#stack-map-rows">Формат карты стека</a></p>
-    </section>
+      <p class="example-note">Адрес и слот взяты для примера.</p>
 
-    <section id="types" aria-labelledby="types-title">
-      <h2 id="types-title">Как найти ссылку внутри объекта</h2>
-      <p>Найдя <code>box</code>, сборщик мусора должен узнать, какие поля объекта ведут к другим объектам.</p>
-      <ol class="lookup" aria-label="Пример поиска ссылки внутри объекта" role="list">
+      <h3 id="exceptions">Исключение: найти обработчик</h3>
+      <p>При исключении рантайм ищет не корни, а подходящий <code>catch</code>. Он обходит кадры от места исключения к вызывающим функциям и проверяет таблицу исключений в каждом кадре.</p>
+      <ol class="lookup" aria-label="Пример поиска обработчика исключения" role="list">
         <li>
-          <h3>1. Заголовок объекта</h3>
-          <pre><code>box
-  заголовок → <mark>TypeInfo типа Box</mark></code></pre>
+          <h4>Адрес внутри вызова</h4>
+          <pre><code>адрес возврата: +0x23
+          − 1  = <mark>+0x22</mark></code></pre>
+          <p>Вычитание единицы возвращает адрес внутрь инструкции вызова. Смещения здесь отсчитываются от начала функции.</p>
         </li>
         <li>
-          <h3>2. Карта ссылок типа</h3>
-          <pre><code>TypeInfo типа Box
-  карта: <mark>бит 1 = 1</mark></code></pre>
-          <p>Бит 1 отмечает второй восьмибайтовый слот после заголовка.</p>
+          <h4>Защищённый диапазон</h4>
+          <pre><code>[+0x20, +0x23)
+  → обработчик +0x40</code></pre>
+          <p>Рантайм находит диапазон для <code>+0x22</code> и сверяет тип исключения с типами <code>catch</code>.</p>
         </li>
         <li>
-          <h3>3. Поле в памяти</h3>
-          <dl class="memory">
-            <div><dt><code>+0</code></dt><dd><code>count</code>: число</dd></div>
-            <div class="read-slot"><dt><code>+8</code></dt><dd><code>child</code> → объект</dd></div>
-          </dl>
-          <p>Сборщик читает ссылку из <code>child</code>, а числовое поле <code>count</code> пропускает.</p>
+          <h4>Переход к обработчику</h4>
+          <pre><code><mark>entry + 0x40</mark></code></pre>
+          <p>При совпадении рантайм раскручивает стек до нужного кадра и передаёт управление обработчику. Без совпадения поиск продолжается.</p>
         </li>
       </ol>
-      <p class="example-note">Смещения полей отсчитываются от конца заголовка. <a href="#gc-layout-word">Формат карты ссылок</a></p>
     </section>
 
-    <noscript><p class="panel">Для просмотра байтов и справочника нужен JavaScript.</p></noscript>
+    <section id="binary" aria-labelledby="binary-title">
+      <h2 id="binary-title">4. Двоичное представление</h2>
+      <p>Код и дескриптор лежат в одном блоке памяти. Ниже пример с 13 байтами кода и без таблицы исключений. Смещения отсчитываются от начала блока.</p>
+      <ol class="lookup" aria-label="Порядок частей блока в памяти" role="list">
+        <li>
+          <h3><code>+0</code> · Префикс</h3>
+          <pre><code><mark>14 00 00 00</mark></code></pre>
+          <p>Знаковое 32-битное смещение, младший байт первым. Здесь <code>0x14</code> означает: прибавить 20 к адресу префикса.</p>
+        </li>
+        <li>
+          <h3><code>+4</code> · Точка входа</h3>
+          <p>13 байт машинного кода, затем 3 байта для выравнивания дескриптора.</p>
+        </li>
+        <li>
+          <h3><code>+20</code> · Дескриптор</h3>
+          <p>28-байтовый заголовок хранит размер кода и смещения к данным трассировки, карте стека и таблице исключений, если она есть.</p>
+        </li>
+      </ol>
+      <p class="example-note"><a href="#function-image">Размещение в памяти</a> · <a href="#function-descriptor">Поля заголовка</a></p>
 
-    <section id="lab" aria-labelledby="lab-title">
-      <h2 id="lab-title">Как выглядят байты</h2>
-      <p>Выберите запись и поле, чтобы увидеть его байты и биты.</p>
+      <h3 id="lab">Просмотр байтов</h3>
+      <p>Выберите запись и поле, чтобы увидеть, как оно закодировано.</p>
+      <noscript><p class="panel">Для просмотра байтов и справочника нужен JavaScript.</p></noscript>
       <div class="panel lab">
         <label for="example">Пример</label>
         <select id="example"></select>
@@ -108,6 +141,33 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section id="types" aria-labelledby="types-title">
+      <h2 id="types-title">Отдельно: метаданные типов</h2>
+      <p>Карта стека помогла найти <code>box</code>. Чтобы узнать, какие поля внутри него содержат ссылки, сборщик читает уже не дескриптор функции, а <code>TypeInfo</code> объекта.</p>
+      <ol class="lookup" aria-label="Пример поиска ссылки внутри объекта" role="list">
+        <li>
+          <h3>Заголовок объекта</h3>
+          <pre><code>box
+  заголовок → <mark>TypeInfo типа Box</mark></code></pre>
+        </li>
+        <li>
+          <h3>Карта ссылок типа</h3>
+          <pre><code>TypeInfo типа Box
+  карта: <mark>бит 1 = 1</mark></code></pre>
+          <p>Бит 1 отмечает второй восьмибайтовый слот после заголовка.</p>
+        </li>
+        <li>
+          <h3>Поле в памяти</h3>
+          <dl class="memory">
+            <div><dt><code>+0</code></dt><dd><code>count</code>: число</dd></div>
+            <div class="read-slot"><dt><code>+8</code></dt><dd><code>child</code> → объект</dd></div>
+          </dl>
+          <p>Сборщик читает ссылку из <code>child</code>, а числовое поле <code>count</code> пропускает.</p>
+        </li>
+      </ol>
+      <p class="example-note"><a href="#gc-layout-word">Формат карты ссылок</a></p>
     </section>
 
     <section id="reference" aria-labelledby="reference-title">
